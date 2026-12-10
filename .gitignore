@@ -1,0 +1,28 @@
+# data and generated artifacts are never committed (see data/README.md)
+data/*
+!data/README.md
+artifacts/
+results/**/*.npy
+*.npy
+*.npz
+*.jsonl
+images*/
+ref_images/
+*.jpg
+*.jpeg
+*.png
+!docs/figures/*.png
+
+# python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.venv/
+.ipynb_checkpoints/
+
+# secrets
+.env
+*.key

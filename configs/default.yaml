@@ -1,0 +1,15 @@
+# ragmm configuration. One-line strings live here; multi-line prompt templates live in prompts/
+# and are referenced by path. Each section is filled in the development step noted next to it
+# (see docs/DEVLOG.md).
+
+catalog: {}        # step 1: path, field mapping (title, categories, description, features, details, image, audience)
+channels: {}       # step 1: candidate channels, cleaning and chunking rules (chunk_words: 100)
+encoder: {}        # step 2: model, image size, query instruction
+calibration: {}    # step 3: background sets, query kinds
+fusion: {}         # step 3: log-sum-exp, tau
+reranker: {}       # step 4: model, top K, max_pixels, instructions (text, mixed)
+queries: {}        # step 5: photo-only text ("products like this one"), mixed-query prefix
+background: {}     # step 6: generator (default Gemma 3 12B, 4-bit), sample size, pair rules, prompt files
+selection: {}      # step 7: coverage threshold, bootstrap B, alpha
+evaluation: {}     # step 8: metrics, bootstrap, judges
+generation: {}     # step 9: generator, prompt version
