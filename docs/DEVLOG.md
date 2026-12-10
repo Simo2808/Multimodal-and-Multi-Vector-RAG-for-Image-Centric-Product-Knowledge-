@@ -24,7 +24,7 @@ Read this file at the start of every step; update it before closing a step.
 
 | Step | Content | Status |
 |---|---|---|
-| 0 | Inventory, notebook map, skeleton, this log | done locally, not pushed (GitHub not linked) |
+| 0 | Inventory, notebook map, skeleton, this log | done, branch `step-00-skeleton` |
 | 1 | `config`, `catalog`, `channels`, `records` | next |
 | 2 | `encoders`, `index` | todo |
 | 3 | `scoring`, `calibration`, `retriever` (S3) | todo |
@@ -72,6 +72,10 @@ Read this file at the start of every step; update it before closing a step.
   their planned step and source notebooks, `configs/default.yaml` (empty sections),
   `prompts/README.md`, `data/README.md` (expected files and sha256), `checks/README.md`,
   `.gitignore`. `pip install -e .` and `pytest` pass.
+- `LICENSE`: CC BY 4.0 (the author chose a Creative Commons license; the BY variant was
+  proposed by Claude). It does not cover the catalog data.
+- Publishing: git push from the session is not authorized yet; the small files go through the
+  GitHub connector, the notebooks of `experiments/` are uploaded by the author.
 
 ## Open questions
 
