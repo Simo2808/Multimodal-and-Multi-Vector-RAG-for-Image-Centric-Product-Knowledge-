@@ -1,0 +1,2 @@
+# Multimodal-and-Multi-Vector-RAG-for-Image-Centric-Product-Knowledge-
+The system would rely on a multi-vector retrieval approach, where different embeddings represent different aspects of the same product: visual features, semantic descriptions, attributes, categories, style, use cases and customer-facing information.​ The output would be an assistant able to retrieve similar items and cite the retrieved sources.
