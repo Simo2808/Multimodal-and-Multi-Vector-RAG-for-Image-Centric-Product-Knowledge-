@@ -1,2 +1,13 @@
-# Multimodal-and-Multi-Vector-RAG-for-Image-Centric-Product-Knowledge-
-The system would rely on a multi-vector retrieval approach, where different embeddings represent different aspects of the same product: visual features, semantic descriptions, attributes, categories, style, use cases and customer-facing information.​ The output would be an assistant able to retrieve similar items and cite the retrieved sources.
+# Multimodal and Multi-Vector RAG for Image-Centric Product Knowledge
+
+A retrieval system where different embeddings represent different aspects of the same product
+(photo, title, description, …), and an assistant that answers from the retrieved products and
+cites them.
+
+Work in progress: the README will be written once the package is complete.
+
+- `src/ragmm/`: the final system as a Python package
+- `experiments/`: the thesis notebooks
+- `docs/DEVLOG.md`: development log
+
+License: CC BY 4.0 (see `LICENSE`).
