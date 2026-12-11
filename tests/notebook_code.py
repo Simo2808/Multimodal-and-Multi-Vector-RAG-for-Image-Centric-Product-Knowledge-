@@ -50,3 +50,28 @@ def notebook_systems(products, rec_prod, rec_type):
     ns = {"np": np, "products": products, "rec_prod": rec_prod, "rec_type": rec_type}
     exec(cell_source(SET_C, 15), ns)
     return ns
+
+
+def notebook_doc_text(products, pid):
+    """Text of `doc_of` (set C notebook, cell 25) for product `pid`, without opening the image."""
+    src = cell_source(SET_C, 25)
+    fn = src[src.index("DOC_CACHE = {}"):src.index("@torch.no_grad()")]
+    cell9 = cell_source(SET_C, 9)
+    clean = cell9[cell9.index("def clean_text"):cell9.index("def details_text")]
+    cell8 = cell_source(SET_C, 8)
+    s_def = cell8[cell8.index("def _s(x):"):].split("\n\n")[0]
+
+    class _Img:
+        def convert(self, mode):
+            return None
+    ns = {"re": re, "DOC_DESC_WORDS": 300, "id_to_product": {p["parent_asin"]: p for p in products},
+          "Image": type("I", (), {"open": staticmethod(lambda path: _Img())}), "img_path": lambda p: None}
+    exec(s_def, ns); exec(clean, ns); exec(fn, ns)
+    return ns["doc_of"](pid)[0]
+
+
+def notebook_rerank(cand, rr, k):
+    """The reordering expression of cell 31 of the set C notebook."""
+    src = cell_source(SET_C, 31)
+    expr = src[src.index("sorted(CAND[q][:k]"):src.index(" for q in qids}")]
+    return eval(expr, {"CAND": {"q": cand}, "RR": {("q", p): v for p, v in rr.items()}, "q": "q", "k": k})

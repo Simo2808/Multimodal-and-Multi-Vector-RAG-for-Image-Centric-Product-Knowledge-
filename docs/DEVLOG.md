@@ -27,9 +27,9 @@ Read this file at the start of every step; update it before closing a step.
 | 0 | Inventory, notebook map, skeleton, this log | done, branch `step-00-skeleton` |
 | 1 | `config`, `catalog`, `channels`, `records` | done, check passed (branch `step-01-records`) |
 | 2 | `encoders`, `index` | done, check passed (query encoding verified in the step 3 check) |
-| 3 | `scoring`, `calibration`, `retriever` (S3) | code done, branch `step-03-s3`; waiting for `checks/step_03.ipynb` |
-| 4 | `reranker` (S4, text and mixed instructions) | next |
-| 5 | photo queries: M-joint, photo-only | todo |
+| 3 | `scoring`, `calibration`, `retriever` (S3) | done, check passed |
+| 4 | `reranker` (S4, text queries) | code done, branch `step-04-reranker`; waiting for `checks/step_04.ipynb` |
+| 5 | photo queries: M-joint, M-RR, photo-only | next |
 | 6 | `background` (text set, photo + text set) | todo |
 | 7 | `selection` | todo |
 | 8 | `evaluation` | todo |
@@ -221,6 +221,60 @@ Files:
 Deviations: none. The seed-rank metrics used by the check come from the notebook code (cell 15);
 they become package code in step 8.
 
+Real-data check (`checks/step_03.ipynb`, run by the author on Kaggle with a GPU, 2026-12-11): PASSED,
+every published number reproduced exactly (this also verifies the query encoder of step 2).
+The query vectors encoded by the package (`qemb_v2.npy`, `qemb_gen.npy`, `qemb_testC.npy`) are
+kept by the author for the next checks.
+
+```
+calibration (mu, sigma): {'image': (0.1695, 0.0988), 'title': (0.3001, 0.0839), 'desc': (0.3024, 0.0839)}
+PASS - package = notebook code, control set
+PASS - queries_v2 S0: R@1 38.6 (ref 38.6) | R@10 66.5 (ref 66.5)
+PASS - queries_v2 S1: R@1 44.2 (ref 44.2) | R@10 70.4 (ref 70.4)
+PASS - queries_v2 S3: R@1 46.4 (ref 46.4) | R@10 73.0 (ref 73.0)
+PASS - package = notebook code, set C
+PASS - Retriever.scores = S3
+PASS - set C S0: R@1 39.0 (ref 39.0) | R@10 68.0 (ref 68.0) | MRR 48.11 (ref 48.11)
+PASS - set C S1: R@1 43.5 (ref 43.5) | R@10 79.0 (ref 79.0) | MRR 54.88 (ref 54.88)
+PASS - set C S3: R@1 40.5 (ref 40.5) | R@10 83.5 (ref 83.5) | MRR 54.07 (ref 54.07)
+```
+
+## Step 4 — `reranker` (S4)
+
+References: baselne-sistemi-test-c cells 2 (settings), 25 (model loading, tokenize patch,
+`doc_of`, `rerank_logit`, check against `process()`), 31 (reordering, seed rank rule); the same
+settings in exp-4-reranker, query-con-immagini and query-miste-testing (checked).
+
+Files:
+- `reranker.py`: `document_text` (copied from `doc_of`: "Title: …" + "\nDescription: first 300
+  words of the cleaned description" if not empty); `rerank_order(candidates, logits, k)` (copied
+  from cell 31: first k by decreasing logit with Python's stable sort, then the S3 list);
+  `Reranker` (official `Qwen3VLReranker` imported from `reranker.repo_dir`/src/models, fp16,
+  `max_pixels`, tensor patch of `tokenize`, one pair at a time, logit = `score_linear` of the
+  last hidden state; `document(i)` cached with the RGB main photo; `logit(i, query_text,
+  query_image)`; `rerank(candidates, …, k)`; a `logit_fn` can replace the model for tests).
+  The repository path is checked before torch is imported, with a clear error.
+- `configs/default.yaml`: `reranker` section (model, `repo_dir: Qwen3-VL-Embedding`, fp16,
+  `max_pixels: 401408` = 512·28·28, `top_k: 50`, `doc_desc_words: 300`, generic instruction);
+  `configs/thesis.yaml`: thesis instruction "Retrieve fashion products relevant to the query.".
+- Tests (`tests/test_reranker.py`): document text identical to `doc_of` executed from the
+  notebook on every synthetic product; reordering identical to the cell 31 expression for
+  k = 1, 5, 10, 13 with ties; ties keep the S3 order; settings from `thesis.yaml`; fake model
+  (calls, top-k cut, order); missing repository. `pytest`: 26 passed.
+- `checks/step_04.ipynb` (GPU, ~5 min of reranker): (1) every pair of the package's S3 top 50 on
+  set C is in `rerank_scores_testC.csv`; (2) with the saved logits and `rerank_order`, S3, R10,
+  R20, S4 seed MRR and R@1 on the known-item queries (54.07/40.5, 64.07/52.0, 64.59/52.0,
+  65.54/52.5), tolerance 0.5; (3) the package reranker recomputes 10 queries × 50 candidates
+  (the notebook's latency set): `process()` = sigmoid(logit), max |logit diff| < 0.05, same order
+  in at least 9/10 queries. Dry-run with a fake reranker on simulated data: runs end to end.
+
+Deviations: none. The mixed-query instruction is added in step 5 with the photo queries.
+Note: the step 3 check saved the query vectors in `/kaggle/working` without a download link, so
+they were lost with the session; the step 4 check encodes them again when they are not in the
+input and offers `qemb.zip` for download. Later checks offer their outputs the same way.
+Note: the QwenLM repository is cloned without a pinned commit, as in the notebooks; the check
+prints the commit it used.
+
 Real-data check: pending.
 
 ## Open questions
@@ -232,24 +286,21 @@ Real-data check: pending.
 - Thesis documents (pre-registrations, generation task definition) not included for now.
 - Early prototypes not in the zip (`tesi-prima-prova`, `step1_colpali_setup`, …): left out.
 
-## Next step: step 4 — `reranker` (S4)
+## Next step: step 5 — photo queries (M-joint, M-RR, photo-only)
 
 References (read before writing):
-- `exp-4-reranker` (development of S4 on set A: instruction, document format, K, tie-break);
-- `baselne-sistemi-test-c` from cell 24 (S4 on set C: `Qwen3VLReranker` from the cloned
-  `QwenLM/Qwen3-VL-Embedding` repo, `max_pixels`, document = main photo + "Title: …" +
-  "Description: first 300 words", logit from `score_linear` on the last hidden state, check
-  against `process()`; R10/R20 variants);
-- `query-miste-testing` B7 and `query-con-immagini` cell 30 (the reranker with a query photo and
-  the mixed-query instruction; the tokenize patch for tensors).
+- `query-miste-testing`: joint encoding with the official `Qwen3VLEmbedder`
+  (`src/models/qwen3_vl_embedding.py`, `emb_model.process(items)`, 448 px, instruction);
+  M-joint calibration (photo + text background `bgM_query.csv`, excluding the product of the
+  reference photo); M-RR (reranker with `query_text` + `query_image` and the mixed instruction
+  "Given a reference product image and a requested modification, retrieve the product that
+  matches the reference image after applying the modification.");
+- `tesi-sfondo-foto-principali` (the main-photo background and its stats);
+- `query-con-immagini` (test V: photo queries; the photo filter is not part of the system).
 
 Tasks:
-1. `reranker.py`: load the official class from a local clone of the repo (path in the YAML),
-   `document(product)` as in the notebook, `logit(query, product)` for text queries and for
-   photo (+ text) queries, `rerank(candidates, k)` with the notebook's ordering rule (logit,
-   then S3 rank); instructions and parameters in the YAML (`reranker` section; thesis
-   instructions in `thesis.yaml`).
-2. Tests with a fake reranker model: document text, ordering and ties, top-K cut.
-3. `checks/step_04.ipynb` (GPU): S4 on set C from the saved query vectors (`qemb_*.npy` of the
-   step 3 check): seed MRR 65.54, R@1 52.5 (known-item), within 0.5 points; package logits vs
-   notebook code on a few pairs.
+1. `encoders.py`: `JointEncoder` (photo + text, photo only with "products like this one").
+2. `calibration.py`: photo + text kind with exclusion of the reference product.
+3. `reranker.py`: mixed instruction in the YAML; `rerank` with a photo and a text.
+4. Tests (fake models); `checks/step_05.ipynb` (GPU): M-joint and M-RR on test M within 0.5
+   points of `risultati_testM.json`.
