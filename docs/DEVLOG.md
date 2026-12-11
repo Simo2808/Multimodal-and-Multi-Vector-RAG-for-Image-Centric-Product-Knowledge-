@@ -352,10 +352,9 @@ PASS - same reranked order as with the saved logits: 5/5 queries
 
 ## Open questions
 
-- `bgM_query.csv`: two versions exist — 499 rows (sha `c2e2fbd7…`, sent in the chat, listed in
-  `data/README.md`) and 495 rows (in the author's Kaggle dataset, read by the notebooks, which
-  checked `f2687b5a…`). To decide which one `data/README.md` lists (the 495-row one is the one
-  behind the published results).
+- `bgM_query.csv`: resolved — `data/README.md` lists the 495-row file of the author's Kaggle
+  dataset (sha `f2687b5a…`, confirmed by the author), the one behind the published results; the
+  499-row copy (`c2e2fbd7…`) is the version before the removal of the rows shared with test M.
 - `test-set-query-img` prints a sha256 `341252ab…` for 227 queries; the frozen file has 226
   queries (`9cefc493…`): one query removed after the manual check, to confirm.
 - Thesis documents (pre-registrations, generation task definition) not included for now.
