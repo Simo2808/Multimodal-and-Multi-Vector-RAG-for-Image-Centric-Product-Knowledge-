@@ -1,4 +1,85 @@
-"""Global z calibration: mean and std per (query kind, channel) from background queries.
+"""Global z calibration: mean and standard deviation of each channel's product scores over a set
+of background queries, per query kind (text now; photo + text in step 5).
 
-Planned in step 3. Source notebooks: exp-1-calibrazione, exp-3-fusione, query-con-immagini (B1), query-miste-testing (B5).
+`calibration.json`:
+    {"kinds": {"text": {"image": [mu, sigma], "title": [...], ...}}, "meta": {...}}
+
+Source: baselne-sistemi-test-c, cell 15 (`systems`: `g = product_scores(S_bg, [t]);
+g = g[np.isfinite(g)]; (product_scores(S, [t]) - g.mean()) / g.std()`).
 """
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Sequence
+
+import numpy as np
+
+from .scoring import product_scores
+
+
+def channel_stats(S_bg: np.ndarray, rec_prod: np.ndarray, rec_type: np.ndarray,
+                  channels: Sequence[str], n_products: int) -> dict[str, tuple[float, float]]:
+    """`{channel: (mean, std)}` of the finite background product scores (float32, as in the notebook).
+
+    Source: baselne-sistemi-test-c, cell 15.
+    """
+    stats = {}
+    for t in channels:
+        g = product_scores(S_bg, rec_prod, rec_type, [t], n_products)
+        g = g[np.isfinite(g)]
+        stats[t] = (float(g.mean()), float(g.std()))
+    return stats
+
+
+@dataclass
+class Calibration:
+    kinds: dict[str, dict[str, tuple[float, float]]] = field(default_factory=dict)
+    meta: dict = field(default_factory=dict)
+
+    def stats(self, kind: str = "text") -> dict[str, tuple[float, float]]:
+        if kind not in self.kinds:
+            raise KeyError(f"no calibration for query kind '{kind}' (available: {sorted(self.kinds)})")
+        return self.kinds[kind]
+
+    def save(self, path: str | Path) -> Path:
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        data = {"kinds": {k: {c: list(v) for c, v in s.items()} for k, s in self.kinds.items()},
+                "meta": self.meta}
+        path.write_text(json.dumps(data, indent=1), encoding="utf-8")
+        return path
+
+    @classmethod
+    def load(cls, path: str | Path) -> "Calibration":
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        return cls({k: {c: tuple(v) for c, v in s.items()} for k, s in data["kinds"].items()},
+                   data.get("meta", {}))
+
+
+def fit_text_calibration(encoder, emb: np.ndarray, rec_prod: np.ndarray, rec_type: np.ndarray,
+                         n_products: int, channels: Sequence[str], queries: Sequence[str],
+                         meta: dict | None = None) -> Calibration:
+    """Encode the background text queries and compute the per-channel statistics.
+
+    Source: baselne-sistemi-test-c, cells 13 and 19 (`BG = np.vstack([qemb_v2, qemb_gen]) @ emb.T`).
+    """
+    Q = encoder.encode_queries(list(queries))
+    stats = channel_stats(Q @ emb.T, rec_prod, rec_type, channels, n_products)
+    return Calibration({"text": stats}, {**(meta or {}), "n_background_text": len(queries)})
+
+
+def read_background(cfg, kind: str = "text") -> list[str]:
+    """Background queries of `kind` from the files listed in the configuration, in order.
+
+    Source: baselne-sistemi-test-c, cell 11 (`pd.read_csv(find("queries_v2.csv"))`, same for the
+    generic queries) and cell 19 (`np.vstack([qemb_v2, qemb_gen])`).
+    """
+    import pandas as pd
+    c = cfg.section("calibration")
+    files = (c.get("background") or {}).get(kind)
+    if not files:
+        raise ValueError(f"calibration.background.{kind} is not set")
+    col = c.get("query_column", "query")
+    return [q for f in files for q in pd.read_csv(cfg.resolve(f))[col].tolist()]

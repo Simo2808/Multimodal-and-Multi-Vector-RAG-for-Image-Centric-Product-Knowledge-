@@ -4,3 +4,7 @@ extends: default.yaml
 
 encoder:
   query_instruction: "Retrieve fashion products relevant to the query."
+
+calibration:
+  background:   # the 533 background queries of the thesis (baselne-sistemi-test-c, cell 19)
+    text: [data/queries_v2.csv, data/queries_generiche.csv]
