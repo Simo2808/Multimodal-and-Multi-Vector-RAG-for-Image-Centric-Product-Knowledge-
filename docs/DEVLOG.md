@@ -29,8 +29,8 @@ Read this file at the start of every step; update it before closing a step.
 | 2 | `encoders`, `index` | done, check passed (query encoding verified in the step 3 check) |
 | 3 | `scoring`, `calibration`, `retriever` (S3) | done, check passed |
 | 4 | `reranker` (S4, text queries) | done, check passed |
-| 5 | photo queries: M-joint, M-RR, photo-only | done, check passed |
-| 6 | `background` (text set, photo + text set) | code done, branch `step-06-background`; waiting for `checks/step_06.ipynb` |
+| 5 | photo queries: M-joint, M-RR, photo-only | done, check passed, merged |
+| 6 | `background` (text set, photo + text set) | done, check passed |
 | 7 | `selection` | next |
 | 8 | `evaluation` | todo |
 | 9 | `generation` | todo |
@@ -407,7 +407,27 @@ Deviations (changes required by the new design, not by the notebook logic):
 - without a configured audience, no audience sentence ("Do not say who it is for.") and no
   gender-word checks; placeholder ids not in the catalog are ignored.
 
-Real-data check: pending.
+Real-data check (`checks/step_06.ipynb`, run by the author on Kaggle with two T4, 2026-12-11): PASSED.
+The generation stopped once at 245/248 text queries (a hang of the session, not of the code); after
+Stop, the generation cell restarted from the checkpoint and finished. The generated sets and the
+calibration are in the author's `background.zip` (kept for step 7).
+
+```
+photo + text calibration, generated vs thesis: {'image': ((0.1875, 0.1202), (0.1897, 0.1217)), 'title': ((0.2227, 0.089), (0.22, 0.0899)), 'desc': ((0.2154, 0.0866), (0.2131, 0.0877))}
+PASS - bgM pairs among the candidate pairs: 495/495 (candidates: 4444)
+PASS - text set generated: 248 queries (expected 248), flagged 8
+PASS - photo + text set generated: 248 queries (target 248)
+PASS - set C S3, generated background: MRR 52.35 (thesis 54.07) | R@1 40.0 (40.5) | R@10 80.0 (83.5)
+PASS - test M M-joint, generated background: MRR 44.97 (thesis 44.98) | R@1 31.0 (30.97) | R@10 72.6 (72.57)
+```
+
+Reading: with the generated photo + text set (main photos, 248 pairs) the calibration and M-joint
+are practically those of the thesis. With the generated text set, S3 on set C loses 1.7 points of
+MRR and 3.5 of R@10: the thesis text background had 533 queries, 300 of them generic queries
+without a product, while the generated one has 248 known-item queries only. The text calibration
+line was not pasted; to compare μ/σ with the thesis ones, read `calibration_generated.json` in
+`background.zip`. A possible follow-up (not decided): a larger text set or a share of
+exploratory queries, as in set C.
 
 ## Open questions
 
