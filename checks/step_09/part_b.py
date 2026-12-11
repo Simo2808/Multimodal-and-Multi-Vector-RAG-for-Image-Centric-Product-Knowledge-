@@ -12,6 +12,10 @@ has_q = G["query_id"].isin(qtext)
 oo = list(G.loc[has_q & (G["query_id"].map(subset_of) == "out of catalog"), "query_id"][:2])
 pick = list(G.loc[has_q & (G["query_id"].map(subset_of) == "C"), "query_id"][:5 - len(oo)]) + oo
 gen = GemmaGenerator(GEN["generators"]["gemma-12b"])
+import torch
+print("GPUs:", torch.cuda.device_count(), "| layers per device:",
+      pd.Series(getattr(gen.model, "hf_device_map", {"all": 0})).value_counts().to_dict(),
+      "| memory GB:", [round(torch.cuda.memory_allocated(i) / 2**30, 1) for i in range(torch.cuda.device_count())])
 saved = dict(zip(G["query_id"], G["answer"]))
 same_out = same_cit = same_txt = 0
 for q in pick:

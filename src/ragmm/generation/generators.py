@@ -45,7 +45,11 @@ class GemmaGenerator:
         self.processor = AutoProcessor.from_pretrained(cfg["model"])
         bnb = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=self.cdt)
         n = torch.cuda.device_count()
-        dm = dict(device_map="auto", max_memory={i: "13GiB" for i in range(n)}) if n > 1 else dict(device_map={"": "cuda:0"})
+        # more GPUs: "auto" balances the layers (as in generation-0, which made the pilot); a per-GPU cap
+        # (tesi-generazione: 13GiB) fills GPU 0 first and leaves no room for the float32 activations on a T4
+        cap = cfg.get("max_memory_per_gpu")
+        dm = (dict(device_map="auto", **({"max_memory": {i: cap for i in range(n)}} if cap else {})) if n > 1
+              else dict(device_map={"": "cuda:0"}))
         self.model = Gemma3ForConditionalGeneration.from_pretrained(
             cfg["model"], quantization_config=bnb, torch_dtype=self.cdt, attn_implementation="sdpa", use_kernels=False, **dm).eval()
         self.model_id = cfg["model"]

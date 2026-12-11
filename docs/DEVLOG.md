@@ -658,7 +658,13 @@ Files:
   generation-eval on synthetic data. An API re-run of the judge (not deterministic, approximate
   comparison only) was excluded by the author; it can be done with the final generation run.
 
-Deviations: none in the logic. Names in English (parse keys, columns, metric names: `decision_f1_macro`,
+Deviation found by the check (b): with 2×T4 the `max_memory` of 13GiB per GPU of tesi-generazione
+fills GPU 0 first and the float32 activations go out of memory (CUDA OOM, 6.42 GiB asked, GPU 0
+full). The pilot was made by generation-0 with `device_map="auto"` and no cap (layers balanced over
+the GPUs): that is now the default (`max_memory_per_gpu: null`); a cap can still be set in the YAML.
+The thesis final run with tesi-generazione would have hit the same error.
+
+Deviations in the logic: none otherwise. Names in English (parse keys, columns, metric names: `decision_f1_macro`,
 `faithfulness`, `contradiction_rate`, `clean_answers`; subsets "all", "C", "out of catalog";
 "invalid format"). The cache file names stay the thesis ones (`cache_estrazione.jsonl`,
 `cache_verifica.jsonl`) so that existing caches are found. Not ported (stay in the notebooks):
