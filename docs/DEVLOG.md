@@ -31,9 +31,9 @@ Read this file at the start of every step; update it before closing a step.
 | 4 | `reranker` (S4, text queries) | done, check passed |
 | 5 | photo queries: M-joint, M-RR, photo-only | done, check passed, merged |
 | 6 | `background` (text set, photo + text set) | done, check passed, merged |
-| 7 | `selection` | done, check passed |
-| 8 | `evaluation` | next |
-| 9 | `generation` | todo |
+| 7 | `selection` | done, check passed, merged |
+| 8 | `evaluation` (retrieval) | code done, branch `step-08-evaluation`; waiting for `checks/step_08.ipynb` |
+| 9 | `generation` + generation judge and metrics | next |
 | 10 | `pipeline`, `cli`, final YAML, end-to-end checks, README draft | todo |
 
 ## Decisions (from the design discussion)
@@ -513,6 +513,49 @@ narrow and one of the two could be removed if its contribution is really null (t
 removing one at a time the other compensates). The removal of category is borderline (−0.96 vs
 the −1 margin).
 
+## Step 8 — `evaluation` (retrieval)
+
+Decisions taken with the author at the start of the step: step 8 covers the retrieval evaluation
+only; the generation judge, its metrics and the κ of the human check move to step 9 with the
+generation (same data formats as `gen_lib`); the check includes the GPU re-judging of 30 pairs.
+The descriptive analyses of the thesis (profiles, K curve, in/out balance, reranker–judge
+circularity, human-validation export) and the pre-registered P1–P5 stay in the notebooks; the
+package gives their building blocks.
+
+References: baselne-sistemi-test-c cells 2 (B = 10 000, α = 0.05, seed 20261109), 23 (top-10 and
+candidates), 31 (R10, R20, S4 and seed ranks), 33 (pool, checkpoint, judge name/version), 35
+(`RUBRIC`, `judge_fields`, judge model and `judge_pair`), 37 (`dcg`, `pool`, `per_query`), 39
+(`make_rs`, `paired`, `holm`, outcome), 43 (`boot_ci`); query-miste-testing cells 7 (`ranks_of`)
+and 15 (`metrics_from_ranks` with R@50).
+
+Files:
+- `prompts/evaluation/judge_retrieval_vlm.txt`: the rubric, verbatim; listed under `prompts`.
+- `evaluation/metrics.py`: `ranks_of` (= `seed_ranks`), `rank_metrics` (mixed-query version with
+  R@50), `dcg`, `judge_pool_ideal`, `judge_metrics` (mean score, mean score@5, P@10 grade ≥ 1,
+  P@10 grade = 2, nDCG@10 with the pool ideal), `JUDGE_METRICS`.
+- `evaluation/stats.py`: `make_resamples`, `paired` (difference, 95% bootstrap interval,
+  permutation p, wins/ties/losses), `holm`, `outcome`, `boot_ci`.
+- `evaluation/judges.py`: `judge_fields`, `judge_text`, `judgment_row`, `VLMJudge` (Qwen2.5-VL-7B
+  4-bit, digit-token probabilities; a `prob_fn` can replace the model), `judgment_pool`,
+  `judge_pairs` (resumes from the judgments file, same judge name and version, saves every 50).
+- `configs/default.yaml`: `evaluation` (stats B, α, seed; top_k 10; judge model, name, version,
+  pixels, title characters, save_every).
+- Tests (`tests/test_evaluation.py`): resamples, `paired`, `holm`, `boot_ci` identical to cells 39
+  and 43; judge metrics identical to cell 37 (including an empty list); mixed-query ranks and
+  metrics identical to query-miste-testing; `judge_fields` identical to cell 35 and rubric file
+  verbatim; judge loop with a fake model (pool, text, checkpoint and resume, grade and expected
+  score, ties). `pytest`: 50 passed.
+- `checks/step_08.ipynb`: (a) CPU, from the saved set C files with package functions only: R10,
+  R20, S4 top-10 from candidates and logits, seed ranks, per-query judge metrics (= perquery file),
+  means (= `risultati_testC.json`), P1–P5 (= published table); (b) GPU, the package judge re-judges
+  30 random pairs (same grade ≥ 28/30, max |Δ expected score| < 0.05). Dry-run of (a) on synthetic
+  files built with the notebook code: all PASS.
+
+Deviations: none in the logic. Names in English: metrics ("mean score", "P@10 (grade>=1)", …),
+outcome labels ("confirmed", "contrary", "not confirmed"), result keys ("diff", "ci_lo", …).
+
+Real-data check: pending.
+
 ## Future work (decided with the author)
 
 - Text background: with the generated set (248 known-item queries) S3 on set C loses 1.7 MRR
@@ -530,14 +573,14 @@ the −1 margin).
 - Thesis documents (pre-registrations, generation task definition) not included for now.
 - Early prototypes not in the zip (`tesi-prima-prova`, `step1_colpali_setup`, …): left out.
 
-## Next step: step 8 — `evaluation`
+## Next step: step 9 — `generation`, generation judge and metrics
 
-References (read before writing): `baselne-sistemi-test-c` (pre-registered tests: paired bootstrap
-B = 10 000, permutation test p = (count + 1)/(B + 1), Holm; judge-based metrics), `bootstrap-test`,
-`test-vlm-as-a-judge-v3` (VLM judge, rubric 0/1/2, κ), `generation-eval` (claim extraction and
-verification with Claude, decision F1 macro, faithfulness, contradiction rate, clean answers).
+References (read before writing): `gen_lib.py` (prompt gen-v3 with sha, product cards, adapters
+for Gemma and OpenAI, parsing), `tesi-generazione` (one generator at a time), `generation-0`
+(pilot), `generation-eval` (claim extraction and verification with Claude Sonnet 5.5,
+`output_config.format json_schema`, cache and batch, decision F1 macro, faithfulness,
+contradiction rate, clean answers, bootstrap and permutation, human sample and κ).
 
-Tasks: `evaluation/metrics.py` (rest of the retrieval metrics), `evaluation/stats.py` (bootstrap,
-permutation, Holm, κ), `evaluation/judges.py` (VLM judge and generation judge, prompts in
-`prompts/evaluation/`, copied verbatim); tests against the notebook code; check: recompute the
-published tables from the saved per-query files (no GPU).
+Tasks: `generation/` (from gen_lib, prompts in `prompts/generation/`), `evaluation/` generation
+judge and metrics (prompts in `prompts/evaluation/`), κ; tests against the notebook and gen_lib
+code; check on the saved generations and judgments.

@@ -1,0 +1,27 @@
+You are evaluating the results of a product search engine.
+
+A user typed the following search query:
+"{query}"
+
+Below is one product returned by the search engine. You are given its image and its catalog information.
+
+Product title: {title}
+Product category: {category}
+Product description: {description}
+
+Decide how well this product matches the user's query, using the image and the text together.
+
+Scoring:
+2 = The product clearly satisfies the query: every requirement stated in the query is met.
+1 = The product partially satisfies the query: it is the right kind of product, but one or more requirements are missing, unclear, or only partly met.
+0 = The product does not satisfy the query: it is a different kind of product, or it contradicts a requirement of the query.
+
+Rules:
+- Judge only what the query asks for. Do not penalize attributes the query does not mention.
+- Treat negations and exclusions in the query as requirements.
+- Use the text to confirm attributes that are not visible in the image (material, intended use, fit), and use the image to confirm what the text does not say (color, shape, style).
+- Ignore requirements that cannot be verified from the information provided (such as exact size or price): neither reward nor penalize them.
+- Ignore image quality, background, and photo style.
+- If the image and the text disagree, trust the image for visual attributes and the text for non-visual ones.
+
+Answer with a single digit (0, 1, or 2) and nothing else.
