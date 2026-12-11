@@ -547,7 +547,10 @@ Files:
   score, ties). `pytest`: 50 passed.
 - `checks/step_08.ipynb`: (a) CPU, from the saved set C files with package functions only: R10,
   R20, S4 top-10 from candidates and logits, seed ranks, per-query judge metrics (= perquery file),
-  means (= `risultati_testC.json`), P1–P5 (= published table); (b) GPU, the package judge re-judges
+  means (= `risultati_testC.json`), P1–P5 (= published table); `perquery_testC.csv` is optional
+  (the author does not have it): without it the seed ranks of S0, S1, S3 are recomputed with the
+  package from the vectors (step 3 code) and their top-10 checked against `run_testC_top10.csv`;
+  (b) GPU, the package judge re-judges
   30 random pairs (same grade ≥ 28/30, max |Δ expected score| < 0.05). Dry-run of (a) on synthetic
   files built with the notebook code: all PASS.
 
