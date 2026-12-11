@@ -27,7 +27,7 @@ Read this file at the start of every step; update it before closing a step.
 | 0 | Inventory, notebook map, skeleton, this log | done, branch `step-00-skeleton` |
 | 1 | `config`, `catalog`, `channels`, `records` | done, check passed (branch `step-01-records`) |
 | 2 | `encoders`, `index` | done, check passed (query encoding verified in the step 3 check) |
-| 3 | `scoring`, `calibration`, `retriever` (S3) | code done, branch `step-03-s3`; waiting for `checks/step_03.ipynb` |
+| 3 | `scoring`, `calibration`, `retriever` (S3) | done, check passed |
 | 4 | `reranker` (S4, text and mixed instructions) | next |
 | 5 | photo queries: M-joint, photo-only | todo |
 | 6 | `background` (text set, photo + text set) | todo |
@@ -221,7 +221,23 @@ Files:
 Deviations: none. The seed-rank metrics used by the check come from the notebook code (cell 15);
 they become package code in step 8.
 
-Real-data check: pending.
+Real-data check (`checks/step_03.ipynb`, run by the author on Kaggle with a GPU, 2026-12-11): PASSED,
+every published number reproduced exactly (this also verifies the query encoder of step 2).
+The query vectors encoded by the package (`qemb_v2.npy`, `qemb_gen.npy`, `qemb_testC.npy`) are
+kept by the author for the next checks.
+
+```
+calibration (mu, sigma): {'image': (0.1695, 0.0988), 'title': (0.3001, 0.0839), 'desc': (0.3024, 0.0839)}
+PASS - package = notebook code, control set
+PASS - queries_v2 S0: R@1 38.6 (ref 38.6) | R@10 66.5 (ref 66.5)
+PASS - queries_v2 S1: R@1 44.2 (ref 44.2) | R@10 70.4 (ref 70.4)
+PASS - queries_v2 S3: R@1 46.4 (ref 46.4) | R@10 73.0 (ref 73.0)
+PASS - package = notebook code, set C
+PASS - Retriever.scores = S3
+PASS - set C S0: R@1 39.0 (ref 39.0) | R@10 68.0 (ref 68.0) | MRR 48.11 (ref 48.11)
+PASS - set C S1: R@1 43.5 (ref 43.5) | R@10 79.0 (ref 79.0) | MRR 54.88 (ref 54.88)
+PASS - set C S3: R@1 40.5 (ref 40.5) | R@10 83.5 (ref 83.5) | MRR 54.07 (ref 54.07)
+```
 
 ## Open questions
 
