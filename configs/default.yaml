@@ -56,7 +56,14 @@ fusion:
   channels: [image, title, desc]   # thesis selection; replaced by the automatic selection (step 7)
   method: lse                      # lse (S3) or max (S1)
   tau: 1.0
-reranker: {}       # step 4: model, top K, max_pixels, instructions (text, mixed)
+reranker:
+  model: Qwen/Qwen3-VL-Reranker-2B
+  repo_dir: Qwen3-VL-Embedding     # local clone of https://github.com/QwenLM/Qwen3-VL-Embedding
+  dtype: float16
+  max_pixels: 401408               # 512 * 28 * 28
+  top_k: 50                        # candidates of S3 reranked (S4)
+  doc_desc_words: 300              # words of the cleaned description in the document
+  instruction: "Retrieve products relevant to the query."   # text queries; thesis value in thesis.yaml
 queries: {}        # step 5: photo-only text ("products like this one"), mixed-query prefix
 background: {}     # step 6: generator (default Gemma 3 12B, 4-bit), sample size, pair rules, prompt files
 selection: {}      # step 7: coverage threshold, bootstrap B, alpha
