@@ -43,3 +43,10 @@ def notebook_index(model, products, records, rec_prod, rec_type, images_dir, wor
           "img_path": lambda p: Path(images_dir) / Path(p["image_path"]).name}
     exec(src, ns)
     return ns["emb"]
+
+
+def notebook_systems(products, rec_prod, rec_type):
+    """Namespace of cell 15 of the set C notebook: `product_scores`, `systems`, `seed_ranks`, ..."""
+    ns = {"np": np, "products": products, "rec_prod": rec_prod, "rec_type": rec_type}
+    exec(cell_source(SET_C, 15), ns)
+    return ns

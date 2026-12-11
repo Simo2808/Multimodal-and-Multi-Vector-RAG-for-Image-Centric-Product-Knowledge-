@@ -27,8 +27,8 @@ Read this file at the start of every step; update it before closing a step.
 | 0 | Inventory, notebook map, skeleton, this log | done, branch `step-00-skeleton` |
 | 1 | `config`, `catalog`, `channels`, `records` | done, check passed (branch `step-01-records`) |
 | 2 | `encoders`, `index` | done, check passed (query encoding verified in the step 3 check) |
-| 3 | `scoring`, `calibration`, `retriever` (S3) | next |
-| 4 | `reranker` (S4, text and mixed instructions) | todo |
+| 3 | `scoring`, `calibration`, `retriever` (S3) | code done, branch `step-03-s3`; waiting for `checks/step_03.ipynb` |
+| 4 | `reranker` (S4, text and mixed instructions) | next |
 | 5 | photo queries: M-joint, photo-only | todo |
 | 6 | `background` (text set, photo + text set) | todo |
 | 7 | `selection` | todo |
@@ -183,6 +183,46 @@ step 3 check, by reproducing the set C metrics with queries encoded by the packa
 The check notebook now removes any older clone and stale `ragmm` imports before running
 (an old clone from the step 1 check caused an ImportError on the first run).
 
+## Step 3 — `scoring`, `calibration`, `retriever` (S3)
+
+References: baselne-sistemi-test-c cell 15 (`product_scores`, `systems`: S0, S1, S3), cells 17
+and 19 (control on `queries_v2` with the generic background; set C with the 533-query
+background), cell 23 (stable argsort); exp-3-fusione cell 16 (`fuse_lse` with τ).
+
+Files:
+- `scoring.py`: `product_scores` copied (max per product with `np.maximum.reduceat`, float32,
+  `-inf` where the product has no record of the channels), `check_grouped`.
+- `calibration.py`: `channel_stats` (mean and std of the finite background product scores per
+  channel, float32 operations as in the notebook, stored as Python floats and cast back to
+  float32 when applied, so the z-scores are bit-identical); `Calibration` (`kinds` → channel →
+  (μ, σ), `meta`, `save`/`load` of `calibration.json`); `fit_text_calibration` (encode the
+  background queries, then `channel_stats`); `read_background(cfg, kind)` (files of
+  `calibration.background.<kind>`, in order).
+- `retriever.py`: `calibrated_channels` (z per channel, float64, NaN for missing channels),
+  `lse_fuse(X, tau)` (copied from `fuse_lse` of exp-3-fusione; with τ = 1 identical to cell 15),
+  `max_fuse` (S1), `raw_max_scores` (S0), `rank` (stable argsort), `Retriever` (S3 over an
+  index: `scores`, `search`, `from_config`).
+- `configs/default.yaml`: `calibration` (`background.text: null` → generated set in step 6,
+  `query_column`), `fusion` (`channels: [image, title, desc]`, `method: lse`, `tau: 1.0`).
+  `configs/thesis.yaml`: background = `queries_v2.csv` + `queries_generiche.csv`.
+- Tests (`tests/test_retriever.py`): S0, S1, S3 bit-identical to `systems` of cell 15 (executed
+  from the notebook) on random vectors over the synthetic catalog; `Retriever.scores` identical;
+  missing description → NaN and LSE over the present channels; τ → 0 tends to the max; LSE ≤ max;
+  ties in catalog order; calibration save/load exact; config sections and background reading.
+  `pytest`: 18 passed.
+- `checks/step_03.ipynb` (GPU): encodes the 233 + 300 + 400 queries with the package and saves
+  `qemb_v2.npy`, `qemb_gen.npy`, `qemb_testC.npy` (to keep for later checks); package = notebook
+  code (bit-identical) on the control set and on set C; control on `queries_v2` (S0 38.6/66.5,
+  S1 44.2/70.4, S3 46.4/73.0 for R@1/R@10); set C known-item (S0 39.0/68.0/48.11, S1
+  43.5/79.0/54.88, S3 40.5/83.5/54.07 for R@1/R@10/MRR); tolerance 0.5 points; saves
+  `calibration_text.json`. Dry-run with the fake model on a simulated input: runs end to end
+  (the published numbers obviously do not match fake data).
+
+Deviations: none. The seed-rank metrics used by the check come from the notebook code (cell 15);
+they become package code in step 8.
+
+Real-data check: pending.
+
 ## Open questions
 
 - `bgM_query.csv`: the reference is the author's copy (sha256 `c2e2fbd7…`, 499 queries); the
@@ -192,26 +232,24 @@ The check notebook now removes any older clone and stale `ragmm` imports before 
 - Thesis documents (pre-registrations, generation task definition) not included for now.
 - Early prototypes not in the zip (`tesi-prima-prova`, `step1_colpali_setup`, …): left out.
 
-## Next step: step 3 — `scoring`, `calibration`, `retriever` (S3)
+## Next step: step 4 — `reranker` (S4)
 
 References (read before writing):
-- compact version of the whole S3: `generation-0` cell 11 (`product_scores`, `s3_scores`);
-- per-channel max and global z: `exp-1-calibrazione`, `exp-3-fusione` (LSE, τ), `baselne-sistemi-test-c`
-  (S0, S1, S3 on set C; background = `queries_v2` + `queries_generiche`, 533 queries, encoded with
-  the thesis instruction; `qemb_v2.npy`, `qemb_gen.npy`);
-- for photo queries the background excludes the query's own product (step 5).
+- `exp-4-reranker` (development of S4 on set A: instruction, document format, K, tie-break);
+- `baselne-sistemi-test-c` from cell 24 (S4 on set C: `Qwen3VLReranker` from the cloned
+  `QwenLM/Qwen3-VL-Embedding` repo, `max_pixels`, document = main photo + "Title: …" +
+  "Description: first 300 words", logit from `score_linear` on the last hidden state, check
+  against `process()`; R10/R20 variants);
+- `query-miste-testing` B7 and `query-con-immagini` cell 30 (the reranker with a query photo and
+  the mixed-query instruction; the tokenize patch for tensors).
 
 Tasks:
-1. `scoring.py`: `product_scores(S, rec_prod, rec_type, channels, n_products)` (max per product
-   with `np.maximum.reduceat`, `-inf` where a product has no record of the channel).
-2. `calibration.py`: `fit(S_bg, ...)` → `{channel: (mu, sigma)}` from the finite background
-   scores; save/load `calibration.json` (with the background sha and the index meta).
-3. `retriever.py`: `s3_scores` (z per channel, NaN for missing, normalized LSE with τ from the
-   YAML), ranking with `argsort(-, kind="stable")`; S0/S1 as helpers only if a notebook needs them
-   for the check.
-4. Tests: equivalence with `generation-0` cell 11 code on random vectors; missing channels;
-   τ → 0 gives the max.
-5. `checks/step_03.ipynb` (GPU, because no saved query vectors exist): encode with the package the
-   533 background queries and the 400 set C queries, then with `emb_v3.npy` reproduce S3 (and
-   S0, S1 if cheap) on set C: R@1, R@10, MRR of the seed for the known-item queries, equal to the
-   values printed in `baselne-sistemi-test-c`.
+1. `reranker.py`: load the official class from a local clone of the repo (path in the YAML),
+   `document(product)` as in the notebook, `logit(query, product)` for text queries and for
+   photo (+ text) queries, `rerank(candidates, k)` with the notebook's ordering rule (logit,
+   then S3 rank); instructions and parameters in the YAML (`reranker` section; thesis
+   instructions in `thesis.yaml`).
+2. Tests with a fake reranker model: document text, ordering and ties, top-K cut.
+3. `checks/step_04.ipynb` (GPU): S4 on set C from the saved query vectors (`qemb_*.npy` of the
+   step 3 check): seed MRR 65.54, R@1 52.5 (known-item), within 0.5 points; package logits vs
+   notebook code on a few pairs.
