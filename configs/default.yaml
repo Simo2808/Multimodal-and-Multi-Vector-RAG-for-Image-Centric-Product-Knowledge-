@@ -3,10 +3,12 @@
 # (see docs/DEVLOG.md).
 
 root: ..           # relative paths below are resolved against this folder (relative to this file)
+artifacts: artifacts   # index, background, calibration, selection: artifacts/<catalog name>/...
 
 prompts: {}        # name -> path of a multi-line prompt template (filled from step 6)
 
 catalog:
+  name: fashion_v3
   path: data/dataset_fashion_v3.jsonl
   images_dir: data/images_v3
   sha256: f7a9a900cad76ae22ce1a36de31a5bdbf0122b467288c33a3551c8297ed08446   # null to skip the check
@@ -33,7 +35,16 @@ channels:
     desc:     {source: description, cleaner: text, min_words: 5, max_blocks: 3}
     feat:     {source: features, cleaner: text, max_blocks: 3}
     det:      {source: details, cleaner: key_value, max_blocks: 1}
-encoder: {}        # step 2: model, image size, query instruction
+encoder:
+  model: Qwen/Qwen3-VL-Embedding-2B
+  dtype: float16
+  device: null       # null: cuda if available, else cpu
+  image_side: 448    # longer side of catalog images and query photos
+  batch_text: 32
+  batch_image: 16
+  batch_query: 32
+  query_instruction: "Retrieve products relevant to the query."   # thesis value in configs/thesis.yaml
+
 calibration: {}    # step 3: background sets, query kinds
 fusion: {}         # step 3: log-sum-exp, tau
 reranker: {}       # step 4: model, top K, max_pixels, instructions (text, mixed)

@@ -1,0 +1,6 @@
+# Configuration that reproduces the thesis: the default one with the domain-specific
+# instructions used in the experiments.
+extends: default.yaml
+
+encoder:
+  query_instruction: "Retrieve fashion products relevant to the query."

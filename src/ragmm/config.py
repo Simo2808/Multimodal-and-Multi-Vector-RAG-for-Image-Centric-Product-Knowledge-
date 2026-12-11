@@ -2,6 +2,8 @@
 
 - Relative paths in the YAML are resolved against `root`, itself relative to the YAML file
   (default `..`, i.e. the repository root for `configs/default.yaml`).
+- A YAML file can start from another one with `extends: <file>` (relative to itself); its
+  values are merged on top, section by section (nested dictionaries merged recursively).
 - One-line strings live in the YAML; multi-line prompt templates live in files listed under
   `prompts` (name -> path). Every prompt is read at load time and hashed (sha256), so a run can
   record exactly which prompts it used (`Config.prompt_hashes`).
@@ -66,15 +68,25 @@ def validate(cfg: Config) -> None:
             raise FileNotFoundError(f"prompts.{name}: {path} not found")
 
 
-def load_config(path: str | Path, overrides: dict | None = None) -> Config:
-    """Read a YAML file, apply top-level `overrides` (section -> dict, merged), validate."""
-    path = Path(path)
+def deep_merge(base: dict, top: dict) -> dict:
+    """`top` merged over `base`; nested dictionaries are merged, other values replaced."""
+    out = dict(base)
+    for k, v in (top or {}).items():
+        out[k] = deep_merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
+    return out
+
+
+def read_yaml(path: Path) -> dict:
+    """A YAML file with its `extends` chain resolved."""
     data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    for sec, val in (overrides or {}).items():
-        if isinstance(val, dict) and isinstance(data.get(sec), dict):
-            data[sec] = {**data[sec], **val}
-        else:
-            data[sec] = val
+    parent = data.pop("extends", None)
+    return deep_merge(read_yaml((path.parent / parent).resolve()), data) if parent else data
+
+
+def load_config(path: str | Path, overrides: dict | None = None) -> Config:
+    """Read a YAML file (with `extends`), merge `overrides` on top, validate."""
+    path = Path(path)
+    data = deep_merge(read_yaml(path), overrides or {})
     root = (path.parent / data.get("root", "..")).resolve()
     cfg = Config(data, root, path)
     validate(cfg)
