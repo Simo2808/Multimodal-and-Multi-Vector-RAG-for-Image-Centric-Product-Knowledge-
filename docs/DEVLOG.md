@@ -28,7 +28,7 @@ Read this file at the start of every step; update it before closing a step.
 | 1 | `config`, `catalog`, `channels`, `records` | done, check passed (branch `step-01-records`) |
 | 2 | `encoders`, `index` | done, check passed (query encoding verified in the step 3 check) |
 | 3 | `scoring`, `calibration`, `retriever` (S3) | done, check passed |
-| 4 | `reranker` (S4, text queries) | code done, branch `step-04-reranker`; waiting for `checks/step_04.ipynb` |
+| 4 | `reranker` (S4, text queries) | done, check passed |
 | 5 | photo queries: M-joint, M-RR, photo-only | next |
 | 6 | `background` (text set, photo + text set) | todo |
 | 7 | `selection` | todo |
@@ -275,7 +275,19 @@ input and offers `qemb.zip` for download. Later checks offer their outputs the s
 Note: the QwenLM repository is cloned without a pinned commit, as in the notebooks; the check
 prints the commit it used.
 
-Real-data check: pending.
+Real-data check (`checks/step_04.ipynb`, run by the author on Kaggle with a GPU, 2026-12-11): PASSED,
+every published number reproduced exactly and the recomputed logits identical to the saved ones.
+
+```
+PASS - S3 top-50 candidates = pairs reranked by the notebook (missing pairs: 0)
+PASS - set C S3: seed MRR 54.07 (ref 54.07) | R@1 40.5 (ref 40.5)
+PASS - set C R10: seed MRR 64.07 (ref 64.07) | R@1 52.0 (ref 52.0)
+PASS - set C R20: seed MRR 64.59 (ref 64.59) | R@1 52.0 (ref 52.0)
+PASS - set C S4: seed MRR 65.54 (ref 65.54) | R@1 52.5 (ref 52.5)
+PASS - process() 0.7300 = sigmoid(logit) 0.7301
+PASS - logits vs saved: 500 pairs, max |diff| 0.0000, mean 0.0000 (threshold 0.05)
+PASS - same reranked order as with the saved logits: 10/10 queries
+```
 
 ## Open questions
 
