@@ -30,9 +30,9 @@ Read this file at the start of every step; update it before closing a step.
 | 3 | `scoring`, `calibration`, `retriever` (S3) | done, check passed |
 | 4 | `reranker` (S4, text queries) | done, check passed |
 | 5 | photo queries: M-joint, M-RR, photo-only | done, check passed, merged |
-| 6 | `background` (text set, photo + text set) | done, check passed |
-| 7 | `selection` | next |
-| 8 | `evaluation` | todo |
+| 6 | `background` (text set, photo + text set) | done, check passed, merged |
+| 7 | `selection` | code done, branch `step-07-selection`; waiting for `checks/step_07.ipynb` |
+| 8 | `evaluation` | next |
 | 9 | `generation` | todo |
 | 10 | `pipeline`, `cli`, final YAML, end-to-end checks, README draft | todo |
 
@@ -426,8 +426,60 @@ are practically those of the thesis. With the generated text set, S3 on set C lo
 MRR and 3.5 of R@10: the thesis text background had 533 queries, 300 of them generic queries
 without a product, while the generated one has 248 known-item queries only. The text calibration
 line was not pasted; to compare μ/σ with the thesis ones, read `calibration_generated.json` in
-`background.zip`. A possible follow-up (not decided): a larger text set or a share of
-exploratory queries, as in set C.
+`background.zip`. Decision (author, start of step 7): the text background stays as it is; a larger text set or a
+share of exploratory queries goes to the future work (see "Future work" below).
+
+## Step 7 — `selection` (automatic channel selection)
+
+Decisions taken with the author at the start of the step: the selection scores with S3 (the
+system's scoring, not the raw max of ablation-tipi); removal rule = non-inferiority with margin
+1 MRR point (a channel is removed if the lower bound of the 95% interval of ΔMRR is ≥ −1);
+the text background of step 6 stays as it is (future work).
+Pipeline order: build the index with all candidate channels → generate the background →
+calibrate every candidate channel → select (the per-channel statistics do not depend on the set,
+so they are not recomputed) → search with the selected channels.
+
+References: ablation-tipi cells 16 and 18 (one channel removed at a time; one matrix of bootstrap
+resamples for every variant, `rng(0)`, 10 000 × n; 2.5/97.5 percentiles), test-analisi-di-non-
+inferiorita cell 5 (non-inferiority margins on paired bootstrap differences), baselne-sistemi-test-c
+cell 15 (`seed_ranks`, `metrics_from_ranks`). Thesis evidence for the fixed choice: ablation-tipi
+(raw max, queries_v2: without image −10.8, title −3.1, desc −5.3, category +0.6, feat +1.5, det 0.0
+MRR; image+title+desc +2.8) and exp-1-calibrazione (global calibration, max of calibrated
+channels: 3 channels 52.7 vs 6 channels 51.2 MRR).
+
+Files:
+- `evaluation/metrics.py`: `seed_ranks`, `metrics_from_ranks` copied from cell 15 (step 8 adds the rest).
+- `selection.py`: `coverage`; `per_query_metric`; `backward_elimination(Z, gold, channels, margin,
+  B, seed, level, metric, tau)` (S3 on the calibrated channel scores, rounds as described, the
+  removed channel is the removable one with the best ΔMRR); `select_channels` (coverage filter,
+  statistics from the queries themselves, report); `save_selection` (`selection.json`,
+  `ablation.csv`); `selection_dir`; `selected_channels(cfg)` (`fusion.channels` list, or `auto` →
+  `selection.json`); `run_selection` (generated `text.csv`, source product as gold).
+- `retriever.py`: `Retriever.from_config` takes the channels from `selected_channels`.
+- `configs/default.yaml`: `fusion.channels: auto`; `selection` (coverage_min 0.5, margin 1.0,
+  bootstrap 10000, seed 0, level 0.95, metric MRR). `configs/thesis.yaml`: `fusion.channels:
+  [image, title, desc]`.
+- Tests (`tests/test_selection.py`): `seed_ranks` and `metrics_from_ranks` identical to cell 15
+  (ties, −inf); coverage; elimination on synthetic channels (useful kept, noise and harmful
+  removed, harmful first; huge and negative margins); coverage filter, `auto` with and without
+  `selection.json`, thesis list; `run_selection` end to end with a fake encoder. `pytest`: 45 passed.
+- `checks/step_07.ipynb` (GPU, a few minutes): selection on the generated text set with the
+  generic configuration (`fusion.channels: auto`, thesis query instruction); set C S3 with the
+  generated calibration: chosen vs thesis channels, PASS if the same or non-inferior (lower bound
+  ≥ −1); descriptive table of one channel removed from all six on the generated queries and on
+  set C; `selection.zip` for download. Dry-run with a fake encoder: runs end to end.
+
+Deviations: none (new component). Note: a product without any record of the selected channels
+gets a NaN score and is never retrieved (not the case with image or title, present for every product).
+
+Real-data check: pending.
+
+## Future work (decided with the author)
+
+- Text background: with the generated set (248 known-item queries) S3 on set C loses 1.7 MRR
+  points and 3.5 R@10 points against the thesis background (533 queries, 300 of them generic
+  queries without a product). Possible improvements: a larger text set, or a share of
+  exploratory queries as in set C.
 
 ## Open questions
 
@@ -439,16 +491,14 @@ exploratory queries, as in set C.
 - Thesis documents (pre-registrations, generation task definition) not included for now.
 - Early prototypes not in the zip (`tesi-prima-prova`, `step1_colpali_setup`, …): left out.
 
-## Next step: step 7 — `selection` (automatic channel selection)
+## Next step: step 8 — `evaluation`
 
-References (read before writing): `ablation-tipi` (full run and one channel removed at a time),
-`bootstrap-test` (per-query metrics, paired bootstrap), `test-analisi-di-non-inferiorita`.
+References (read before writing): `baselne-sistemi-test-c` (pre-registered tests: paired bootstrap
+B = 10 000, permutation test p = (count + 1)/(B + 1), Holm; judge-based metrics), `bootstrap-test`,
+`test-vlm-as-a-judge-v3` (VLM judge, rubric 0/1/2, κ), `generation-eval` (claim extraction and
+verification with Claude, decision F1 macro, faithfulness, contradiction rate, clean answers).
 
-Design agreed: candidate channels with coverage ≥ 0.5 (share of products with at least one record
-of the channel); backward elimination on the MRR of the generated text queries (source product as
-pseudo-gold), with paired bootstrap: a channel is removed when removing it does not worsen MRR
-significantly; selected channels used for every query kind. Calibration with the same text set.
-
-Tasks: `selection.py` (coverage, elimination loop, report `selection.json` + `ablation.csv`);
-tests on synthetic data; check: run on our catalog with the step 6 text set, compare the chosen
-channels with the thesis ones (image, title, desc) and, if different, compare both on set C.
+Tasks: `evaluation/metrics.py` (rest of the retrieval metrics), `evaluation/stats.py` (bootstrap,
+permutation, Holm, κ), `evaluation/judges.py` (VLM judge and generation judge, prompts in
+`prompts/evaluation/`, copied verbatim); tests against the notebook code; check: recompute the
+published tables from the saved per-query files (no GPU).
