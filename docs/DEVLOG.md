@@ -29,7 +29,7 @@ Read this file at the start of every step; update it before closing a step.
 | 2 | `encoders`, `index` | done, check passed (query encoding verified in the step 3 check) |
 | 3 | `scoring`, `calibration`, `retriever` (S3) | done, check passed |
 | 4 | `reranker` (S4, text queries) | done, check passed |
-| 5 | photo queries: M-joint, M-RR, photo-only | code done, branch `step-05-photo-queries`; waiting for `checks/step_05.ipynb` |
+| 5 | photo queries: M-joint, M-RR, photo-only | done, check passed |
 | 6 | `background` (text set, photo + text set) | next |
 | 7 | `selection` | todo |
 | 8 | `evaluation` | todo |
@@ -329,15 +329,33 @@ Files:
   recomputed; offers `step05_outputs.zip` (joint vectors, calibration). Dry-run with fake models:
   runs end to end.
 
-Deviations: none in the logic. Finding: the author's `bgM_query.csv` (499 rows) is the file before
-the removal of the 4 rows that share products with test M; the notebook read the 495-row file.
+Deviations: none in the logic. Finding: the copy of `bgM_query.csv` sent in the chat (499 rows,
+sha `c2e2fbd7…`) is the file before the removal of the 4 rows that share products with test M;
+the copy in the author's Kaggle dataset has 495 rows, the one read by the notebook. The check
+removes the shared rows anyway, so it works with both.
 
-Real-data check: pending.
+Real-data check (`checks/step_05.ipynb`, run by the author on Kaggle with a GPU, 2026-12-11): PASSED,
+calibration identical to the published one and every published number reproduced.
+
+```
+PASS - background rows: 495 in the file, 495 after removing those sharing products with test M (notebook: 495)
+PASS - official class = sentence-transformers on text: min cos 0.9995
+PASS - calibration = notebook code (calib with own product left out)
+PASS - calibration vs risultati_testM.json: max |diff| 0.00000 (threshold 0.002)
+PASS - M-joint: MRR 44.98 (ref 44.98) | R@1 31.0 (ref 30.97) | R@10 72.6 (ref 72.57) | R@50 91.2 (ref 91.15) | R first 30.1 (ref 30.09)
+PASS - M-joint top-50 candidates = pairs reranked by the notebook (missing: 0)
+PASS - M-RR: MRR 55.80 (ref 55.8) | R@1 41.2 (ref 41.15) | R@10 85.4 (ref 85.4) | R@50 91.2 (ref 91.15) | R first 33.2 (ref 33.19)
+PASS - process() 0.3213 = sigmoid(logit) 0.3212
+PASS - logits vs saved: 250 pairs, max |diff| 0.0000, mean 0.0000 (threshold 0.05)
+PASS - same reranked order as with the saved logits: 5/5 queries
+```
 
 ## Open questions
 
-- `bgM_query.csv`: the reference is the author's copy (sha256 `c2e2fbd7…`, 499 queries); the
-  notebooks of test M checked `f2687b5a…`. The step 6 check runs on the author's copy.
+- `bgM_query.csv`: two versions exist — 499 rows (sha `c2e2fbd7…`, sent in the chat, listed in
+  `data/README.md`) and 495 rows (in the author's Kaggle dataset, read by the notebooks, which
+  checked `f2687b5a…`). To decide which one `data/README.md` lists (the 495-row one is the one
+  behind the published results).
 - `test-set-query-img` prints a sha256 `341252ab…` for 227 queries; the frozen file has 226
   queries (`9cefc493…`): one query removed after the manual check, to confirm.
 - Thesis documents (pre-registrations, generation task definition) not included for now.
