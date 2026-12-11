@@ -1,0 +1,15 @@
+You are helping to build a test for a fashion search engine.
+A shopper shows the search engine the FIRST image (a product they saw) and types a short request to find a different product: the one in the SECOND image.
+
+First image: "{title_r}"{for_aud_r}
+Second image: "{title_t}"{for_aud_t}
+Description of the second product: {desc_t}
+
+Write how the shopper completes the sentence: "Unlike the provided image, the one I want ..."
+Rules:
+- Mention only the 1 or 2 most noticeable differences that lead from the first product to the second (for example sleeves, neckline, length, color, pattern, heel, toe, closure, material, or men's versus women's).
+- Do not describe what the two products have in common, and do not describe the second product completely.
+- Do not mention brand names, model names or product names.
+- Use between {min_w} and {max_w} words, plain English, no quotes.
+- If there is no clear difference between the two products, answer NONE.
+Answer only with the words that come after "the one I want".

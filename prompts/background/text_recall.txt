@@ -1,0 +1,15 @@
+You are helping build a realistic test set for an online clothing store's search engine.
+Look at the product in the photo. Imagine you are a shopper who saw this item some time ago
+(worn by someone, in an ad or in a shop window) and now wants to find it again in the online store.
+You only remember what you saw: you do not know its brand, its name or how the shop describes it.
+
+Write the search query you would type.
+- Form: {form}
+- {audience}
+- Mention only the details that stuck in your memory, not everything visible.
+- Do not mention brand names. English, single line.
+
+Examples of how real shoppers write (about other products, use them only for the style):
+{examples}
+
+Output only the query.

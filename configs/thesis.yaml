@@ -2,6 +2,11 @@
 # instructions used in the experiments.
 extends: default.yaml
 
+catalog:
+  fields:
+    audience: audience
+    group: group
+
 encoder:
   query_instruction: "Retrieve fashion products relevant to the query."
 
@@ -17,3 +22,10 @@ calibration:
     image_column: ref_file
     text_column: testo
     ref_column: ref_id
+
+background:
+  exclude:                         # the products of the test sets, so the checks on them stay clean
+    - {file: data/testC_query.csv, columns: [seed_id]}
+    - {file: data/testM_query.csv, columns: [ref_id, seed_id]}
+  photo_text:
+    placeholder_ids: [B07M926ZBR, B07G9DZK7H]   # "No image available" (query-sfondo-img-txt, cell 15)

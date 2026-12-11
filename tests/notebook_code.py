@@ -128,3 +128,76 @@ def mixed_metric_functions(n_products):
     ns = {"np": np, "P": n_products}
     exec(ranks, ns); exec(metr, ns)
     return ns["ranks_of"], ns["metrics_from_ranks"]
+
+
+TEST_C = ROOT / "experiments/05_confirmation_and_reranker/test-c.ipynb"
+BG_M = ROOT / "experiments/06_image_and_mixed_queries/query-sfondo-img-txt.ipynb"
+
+
+def notebook_testc_texts():
+    """EXAMPLES, PROMPT_RICORDO, PROMPT_BISOGNO, FORM_TXT, LEN_RANGE, audience_txt of test-c cell 11."""
+    import hashlib as _h
+    ns = {"json": json, "hashlib": _h, "print": lambda *a, **k: None, "PERSONAS": [], "SITUATIONS": {}, "SEASONS": []}
+    exec(cell_source(TEST_C, 11), ns)
+    return ns
+
+
+def notebook_testc_quota(spec, n, seed):
+    src = cell_source(TEST_C, 7)
+    ns = {"np": np, "rng": np.random.default_rng(seed)}
+    exec(_block(src, "def quota", "FORM_Q ="), ns)
+    return ns["quota"](spec, n)
+
+
+def notebook_testc_check(products, len_range, accepted, existing):
+    """`check`, `clean_line`, `words` of test-c cell 13 over `products`."""
+    src = cell_source(TEST_C, 13)
+    c8 = cell_source(SET_C, 8)
+    s_def = c8[c8.index("def _s(x):"):].split("\n\n")[0]
+    c9 = cell_source(SET_C, 9)
+    ns = {"re": re, "LEN_RANGE": len_range, "id_to_product": {p["parent_asin"]: p for p in products},
+          "EXISTING_QUERIES": existing}
+    exec(s_def, ns); exec(_block(c9, "def clean_text", "def details_text"), ns)
+    exec(_block(src, "words = lambda", "def content_of"), ns)
+    ns["ACCEPTED"].extend(accepted)
+    return ns
+
+
+def notebook_bg_text_functions(products):
+    """`brand_words`, `clean_completion`, `check`, `words` of query-sfondo-img-txt cell 17 (no model)."""
+    src = cell_source(BG_M, 17)
+    c8 = cell_source(SET_C, 8)
+    s_def = c8[c8.index("def _s(x):"):].split("\n\n")[0]
+    ns = {"re": re, "products": products, "MIN_W": 4, "MAX_W": 20}
+    exec(s_def, ns)
+    exec(_block(src, "GENERIC = {", "def small"), ns)
+    exec(_block(src, "def clean_completion", "GEN_PATH ="), ns)
+    return ns
+
+
+def notebook_pairs(products, main_hash, excluded_pairs_csv, tfidf_thr, hash_thr, seed, max_per_group):
+    """PAIRS (cell 11) and ORDERED (cell 13) of query-sfondo-img-txt, with every product allowed as R
+    (the secondary-photo condition `has_ref` replaced by all True: the query photo is now the main one)."""
+    import pandas as pd
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    c8 = cell_source(SET_C, 8)
+    s_def = c8[c8.index("def _s(x):"):].split("\n\n")[0]
+    P = len(products)
+    ns = {"np": np, "pd": pd, "TfidfVectorizer": TfidfVectorizer, "products": products, "P": P,
+          "pid_arr": np.array([p["parent_asin"] for p in products]), "MAIN_HASH": main_hash,
+          "REF": pd.DataFrame({"idx": np.arange(P)}), "find": lambda name: excluded_pairs_csv,
+          "TFIDF_THR": tfidf_thr, "HASH_THR": hash_thr, "SEED": seed, "MAX_PAIRS_PER_GROUP": max_per_group,
+          "display": lambda *a, **k: None, "print": lambda *a, **k: None}
+    exec(s_def, ns)
+    exec(cell_source(BG_M, 11), ns)
+    c13 = cell_source(BG_M, 13)
+    exec(c13[:c13.index('ORDERED["r_id"]')], ns)
+    return ns["PAIRS"], ns["ORDERED"]
+
+
+def notebook_targets(avail, n):
+    src = cell_source(BG_M, 15)
+    code = _block(src, "TARGET, left, gs", "print(\"coppie utilizzabili")
+    ns = {"avail": avail, "N_BG": n}
+    exec(code, ns)
+    return ns["TARGET"]

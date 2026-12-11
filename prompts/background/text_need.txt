@@ -1,0 +1,16 @@
+You are helping build a realistic test set for an online clothing store's search engine.
+Above is the photo of a product. Its description: {description}
+
+Imagine you are a shopper for whom this product would be exactly right, but you have not seen it yet:
+you only know what you need. Write the search query you would type, expressing your need
+(what you will use it for, the occasion, the problem it should solve, how it should look or feel)
+rather than describing this product.
+- Form: {form}
+- {audience}
+- Do not copy wording from the description: never reuse more than three consecutive words.
+- Do not mention brand names. English, single line.
+
+Examples of how real shoppers write (about other products, use them only for the style):
+{examples}
+
+Output only the query.

@@ -85,8 +85,9 @@ def read_background(cfg, kind: str = "text") -> list[str]:
     import pandas as pd
     c = cfg.section("calibration")
     files = (c.get("background") or {}).get(kind)
-    if not files:
-        raise ValueError(f"calibration.background.{kind} is not set")
+    if not files:  # the generated set (background.py)
+        from .background import background_dir
+        files = [background_dir(cfg) / "text.csv"]
     col = c.get("query_column", "query")
     return [q for f in files for q in pd.read_csv(cfg.resolve(f))[col].tolist()]
 
@@ -95,16 +96,18 @@ def read_photo_background(cfg, catalog) -> tuple[list[Path], list[str], np.ndarr
     """Photo + text background: (photo paths, texts, index of the photo's product).
 
     Columns and photo folder from `calibration.photo_text` (thesis: `bgM_query.csv`, columns
-    `ref_file`, `testo`, `ref_id`). Source: query-miste-testing, cell 9.
+    `ref_file`, `testo`, `ref_id`; generated set: `photo_text.csv`, columns `image`, `text`,
+    `ref_id`, photos in the catalog images folder). Source: query-miste-testing, cell 9.
     """
     import pandas as pd
     c = cfg.section("calibration")
     files = (c.get("background") or {}).get("photo_text")
-    if not files:
-        raise ValueError("calibration.background.photo_text is not set")
+    if not files:  # the generated set (background.py): main photos of the catalog
+        from .background import background_dir
+        files = [background_dir(cfg) / "photo_text.csv"]
     pt = c.get("photo_text") or {}
-    df = pd.concat([pd.read_csv(cfg.resolve(f)) for f in files], ignore_index=True)
-    photos_dir = cfg.resolve(pt.get("images_dir"))
+    df = pd.concat([pd.read_csv(cfg.resolve(f), dtype={pt.get("ref_column", "ref_id"): str}) for f in files], ignore_index=True)
+    photos_dir = cfg.resolve(pt.get("images_dir")) if pt.get("images_dir") else catalog.images_dir
     idx = {p: i for i, p in enumerate(catalog.ids)}
     photos = [photos_dir / f for f in df[pt.get("image_column", "image")]]
     return photos, df[pt.get("text_column", "text")].tolist(), df[pt.get("ref_column", "ref_id")].map(idx).values
