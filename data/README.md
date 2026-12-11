@@ -23,5 +23,5 @@ The code checks each file against its sha256 before using it.
 | `testC_query.csv` | set C, 400 queries | `e82f010201a05b09d3b728448c00bbeffce57fdf73043baf610497ec0a163fed` |
 | `testV_query.csv` | test V, 400 photo-only queries | `cb5f642258c8fbfb4488e763ea05c0c919333677cd9815aec1ee18b309b51d46` |
 | `testM_query.csv` | test M, 226 photo + text queries | `9cefc4935750504cc40757b5e9e0bc58c1e983637dc9a8d82c5fdcbdf5c349b2` |
-| `bgM_query.csv` | 499 photo + text background queries | `c2e2fbd721e0db17deb8ebfbed561b4708929173996ef33d978f886c85e50538` |
+| `bgM_query.csv` | 495 photo + text background queries (test M background) | `f2687b5a447145996a8feb4b6715232c534849c4f457a0bac6919f191f977d2b` |
 | `query_fuori_catalogo.csv` | 50 out-of-catalog queries | `bed482674bcc12149007094760c286547411f518edced3ee0e5ebc2dbf85db65` |

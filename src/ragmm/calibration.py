@@ -1,5 +1,7 @@
 """Global z calibration: mean and standard deviation of each channel's product scores over a set
-of background queries, per query kind (text now; photo + text in step 5).
+of background queries, per query kind: `text`, and `photo_text` (photo + text encoded jointly;
+photo-only queries use it too, with the fixed text). For queries with a photo, the product the
+photo belongs to is left out of the statistics (query-miste-testing, cell 13).
 
 `calibration.json`:
     {"kinds": {"text": {"image": [mu, sigma], "title": [...], ...}}, "meta": {...}}
@@ -20,14 +22,18 @@ from .scoring import product_scores
 
 
 def channel_stats(S_bg: np.ndarray, rec_prod: np.ndarray, rec_type: np.ndarray,
-                  channels: Sequence[str], n_products: int) -> dict[str, tuple[float, float]]:
+                  channels: Sequence[str], n_products: int,
+                  exclude: np.ndarray | None = None) -> dict[str, tuple[float, float]]:
     """`{channel: (mean, std)}` of the finite background product scores (float32, as in the notebook).
 
-    Source: baselne-sistemi-test-c, cell 15.
+    `exclude[i]`: product left out for background query i (the product of its photo).
+    Source: baselne-sistemi-test-c, cell 15; query-miste-testing, cell 13 (`calib(Q, own)`).
     """
     stats = {}
     for t in channels:
         g = product_scores(S_bg, rec_prod, rec_type, [t], n_products)
+        if exclude is not None:
+            g[np.arange(len(g)), exclude] = -np.inf
         g = g[np.isfinite(g)]
         stats[t] = (float(g.mean()), float(g.std()))
     return stats
@@ -83,3 +89,32 @@ def read_background(cfg, kind: str = "text") -> list[str]:
         raise ValueError(f"calibration.background.{kind} is not set")
     col = c.get("query_column", "query")
     return [q for f in files for q in pd.read_csv(cfg.resolve(f))[col].tolist()]
+
+
+def read_photo_background(cfg, catalog) -> tuple[list[Path], list[str], np.ndarray]:
+    """Photo + text background: (photo paths, texts, index of the photo's product).
+
+    Columns and photo folder from `calibration.photo_text` (thesis: `bgM_query.csv`, columns
+    `ref_file`, `testo`, `ref_id`). Source: query-miste-testing, cell 9.
+    """
+    import pandas as pd
+    c = cfg.section("calibration")
+    files = (c.get("background") or {}).get("photo_text")
+    if not files:
+        raise ValueError("calibration.background.photo_text is not set")
+    pt = c.get("photo_text") or {}
+    df = pd.concat([pd.read_csv(cfg.resolve(f)) for f in files], ignore_index=True)
+    photos_dir = cfg.resolve(pt.get("images_dir"))
+    idx = {p: i for i, p in enumerate(catalog.ids)}
+    photos = [photos_dir / f for f in df[pt.get("image_column", "image")]]
+    return photos, df[pt.get("text_column", "text")].tolist(), df[pt.get("ref_column", "ref_id")].map(idx).values
+
+
+def fit_photo_text_calibration(joint_encoder, emb, rec_prod, rec_type, n_products, channels,
+                               photos, texts, own, meta: dict | None = None) -> dict:
+    """Statistics of the `photo_text` kind: joint vectors of the background, own product left out.
+
+    Source: query-miste-testing, cells 11 (`joint`) and 13 (`calib(QJ_BG, BG["r"].values)`).
+    """
+    Q = joint_encoder.encode(photos, texts)
+    return channel_stats(Q @ emb.T, rec_prod, rec_type, channels, n_products, np.asarray(own))

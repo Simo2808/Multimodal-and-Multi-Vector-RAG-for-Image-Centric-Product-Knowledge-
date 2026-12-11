@@ -10,8 +10,13 @@
 - Reranking: the first K candidates of S3 sorted by decreasing logit (stable sort: equal logits
   keep the S3 order), followed by the rest of the S3 list unchanged.
 
+Queries with a photo (M-RR): photo (resized to 448 px, as in the first stage) + text, with the
+mixed-query instruction; a photo-only query gets the fixed text "products like this one".
+
 Sources: baselne-sistemi-test-c, cells 2 (settings), 25 (model, `doc_of`, `rerank_logit`), 31
-(reordering); same settings in exp-4-reranker, query-con-immagini and query-miste-testing.
+(reordering); same settings in exp-4-reranker, query-con-immagini and query-miste-testing;
+query-miste-testing cells 2 (mixed instruction), 17 (`rerank_logit` with `query_image`), 19
+(`reranked_ranks`: the 50 candidates sorted by logit).
 """
 from __future__ import annotations
 
@@ -29,6 +34,10 @@ DEFAULTS = {
     "top_k": 50,
     "doc_desc_words": 300,
     "instruction": "Retrieve products relevant to the query.",
+    # queries with a photo (photo + text, and photo only with the fixed text)
+    "instruction_mixed": ("Given a reference product image and a requested modification, "
+                          "retrieve the product that matches the reference image after applying the modification."),
+    "photo_only_text": "products like this one",
 }
 
 
@@ -127,3 +136,15 @@ class Reranker:
         k = self.settings["top_k"] if k is None else k
         logits = [self.logit(i, query_text, query_image, **kw) for i in candidates[:k]]
         return rerank_order(list(candidates), logits, k), logits
+
+    def rerank_photo(self, candidates: Sequence[int], photo, text: str | None = None,
+                     k: int | None = None, image_side: int = 448):
+        """M-RR for a photo + text query (photo only if `text` is None: fixed text).
+
+        Source: query-miste-testing, cells 9 (`qimg`), 17 and 19.
+        """
+        from .encoders import load_image
+        img = load_image(photo, image_side) if isinstance(photo, (str, Path)) else photo
+        text = self.settings["photo_only_text"] if text is None else text
+        return self.rerank(candidates, query_text=text, query_image=img, k=k,
+                           instruction=self.settings["instruction_mixed"])
