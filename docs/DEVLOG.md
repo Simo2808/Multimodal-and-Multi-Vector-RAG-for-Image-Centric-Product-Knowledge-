@@ -269,6 +269,9 @@ Files:
   in at least 9/10 queries. Dry-run with a fake reranker on simulated data: runs end to end.
 
 Deviations: none. The mixed-query instruction is added in step 5 with the photo queries.
+Note: the step 3 check saved the query vectors in `/kaggle/working` without a download link, so
+they were lost with the session; the step 4 check encodes them again when they are not in the
+input and offers `qemb.zip` for download. Later checks offer their outputs the same way.
 Note: the QwenLM repository is cloned without a pinned commit, as in the notebooks; the check
 prints the commit it used.
 
