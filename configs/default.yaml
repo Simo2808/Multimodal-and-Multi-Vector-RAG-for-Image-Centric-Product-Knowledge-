@@ -10,6 +10,7 @@ prompts:           # name -> path of a multi-line prompt template
   background_need: prompts/background/text_need.txt          # text set, photo + description
   background_examples: prompts/background/style_examples.txt # style examples shown in both
   background_pair: prompts/background/photo_text_pair.txt    # photo + text set
+  judge_retrieval_vlm: prompts/evaluation/judge_retrieval_vlm.txt   # VLM relevance judge (0/1/2); thesis protocol
 
 catalog:
   name: fashion_v3
@@ -100,5 +101,17 @@ selection:
   seed: 0
   level: 0.95
   metric: MRR
-evaluation: {}     # step 8: metrics, bootstrap, judges
+evaluation:
+  # Paired comparisons over queries (src/ragmm/evaluation/stats.py) and the VLM judge (judges.py).
+  # Changing the judge or its prompt makes results not comparable with the published ones.
+  stats: {B: 10000, alpha: 0.05, seed: 20261109}
+  top_k: 10                        # judged list length (metrics @10, pool = union of the systems' top-10)
+  judge:
+    model: Qwen/Qwen2.5-VL-7B-Instruct
+    name: qwen2.5-vl-7b-instruct-4bit
+    version: gen1
+    min_pixels: 100352             # 128 * 28 * 28
+    max_pixels: 401408             # 512 * 28 * 28
+    title_chars: 200
+    save_every: 50
 generation: {}     # step 9: generator, prompt version

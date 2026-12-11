@@ -201,3 +201,35 @@ def notebook_targets(avail, n):
     ns = {"avail": avail, "N_BG": n}
     exec(code, ns)
     return ns["TARGET"]
+
+
+def notebook_eval_functions(B=10000, seed=20261109):
+    """`make_rs`, `paired`, `holm` (cell 39) and `boot_ci` (cell 43) of the set C notebook."""
+    ns = {"np": np, "B": B, "STAT_SEED": seed}
+    c39 = cell_source(SET_C, 39)
+    exec(_block(c39, "def make_rs", "RS = {"), ns)
+    exec(_block(c39, "def paired", "jd = lambda"), ns)
+    c43 = cell_source(SET_C, 43)
+    exec(_block(c43, "def boot_ci", "STEP_M ="), ns)
+    return ns
+
+
+def notebook_judge_metrics(TOP, GAIN, GRADE, qids, systems, top_k=10):
+    """`pool` and `per_query` of cell 37 of the set C notebook, for every system."""
+    import pandas as pd
+    c37 = cell_source(SET_C, 37)
+    ns = {"np": np, "pd": pd, "TOP": TOP, "GAIN": GAIN, "GRADE": GRADE, "qids": qids, "SYSTEMS": systems, "TOP_K": top_k}
+    exec(_block(c37, "def dcg", "PQ = {s: per_query"), ns)
+    return {s: ns["per_query"](s) for s in systems}
+
+
+def notebook_judge_fields(products, pid):
+    """`judge_fields` of cell 35 of the set C notebook."""
+    c35 = cell_source(SET_C, 35)
+    c8 = cell_source(SET_C, 8)
+    s_def = c8[c8.index("def _s(x):"):].split("\n\n")[0]
+    c9 = cell_source(SET_C, 9)
+    ns = {"re": re, "id_to_product": {p["parent_asin"]: p for p in products}}
+    exec(s_def, ns); exec(_block(c9, "def clean_text", "def details_text"), ns)
+    exec(_block(c35, "def judge_fields", "new_rows = []"), ns)
+    return ns["judge_fields"](pid)
