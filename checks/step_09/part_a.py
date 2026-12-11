@@ -26,9 +26,9 @@ def find(name, required=True):
         raise FileNotFoundError(f"{name} not found under {INPUT}")
     return f
 
-NEEDED = ["generazioni_pilota_gen-v3.csv", "testC_query.csv", "query_fuori_catalogo.csv", "candidati_testC_top50.csv",
+NEEDED = ["generazioni_pilota_gen-v3.csv", "testC_query.csv", "candidati_testC_top50.csv",
           "rerank_scores_testC.csv", "judgments_testC.csv", "*dataset_fashion_v3.jsonl", "images_v3"]
-OPTIONAL = ["contesto_ooc_top5.csv", "judgments_ooc.csv", "revisione_esito_ooc.csv"]
+OPTIONAL = ["query_fuori_catalogo.csv", "contesto_ooc_top5.csv", "judgments_ooc.csv", "revisione_esito_ooc.csv"]
 print("missing (needed):", [n for n in NEEDED if find(n, False) is None] or "none")
 print("missing (optional):", [n for n in OPTIONAL if find(n, False) is None] or "none")
 cfg = load_config(REPO / "configs/thesis.yaml", overrides={"catalog": {
@@ -54,8 +54,9 @@ CTX = dict(zip(G["query_id"], G["context"].str.split()))
 
 # queries (thesis files)
 test_c = pd.read_csv(find("testC_query.csv"), dtype=str, keep_default_na=False)
-ooc = pd.read_csv(find("query_fuori_catalogo.csv"), dtype={"query_id": str})
-qtext = {**dict(zip(test_c["query_id"], test_c["query"])), **dict(zip(ooc["query_id"], ooc["query"]))}
+qtext = dict(zip(test_c["query_id"], test_c["query"]))
+if (f := find("query_fuori_catalogo.csv", False)) is not None:   # only part (b) needs the query texts
+    ooc = pd.read_csv(f, dtype={"query_id": str}); qtext |= dict(zip(ooc["query_id"], ooc["query"]))
 
 # format checks and decision
 R = pd.concat([G[["generator", "query_id"]].reset_index(drop=True), pd.DataFrame([parse(a) for a in G["answer"]])], axis=1)

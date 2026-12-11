@@ -7,8 +7,10 @@ from ragmm.catalog import catalog_from_config
 
 cat = catalog_from_config(cfg)
 
-pick = list(G.loc[G["query_id"].map(subset_of) == "C", "query_id"][:3]) + \
-       list(G.loc[G["query_id"].map(subset_of) == "out of catalog", "query_id"][:2])
+# 3 of set C and 2 out of catalog; without the OOC query texts, 5 of set C
+has_q = G["query_id"].isin(qtext)
+oo = list(G.loc[has_q & (G["query_id"].map(subset_of) == "out of catalog"), "query_id"][:2])
+pick = list(G.loc[has_q & (G["query_id"].map(subset_of) == "C"), "query_id"][:5 - len(oo)]) + oo
 gen = GemmaGenerator(GEN["generators"]["gemma-12b"])
 saved = dict(zip(G["query_id"], G["answer"]))
 same_out = same_cit = same_txt = 0
