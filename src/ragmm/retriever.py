@@ -82,9 +82,9 @@ class Retriever:
 
     @classmethod
     def from_config(cls, cfg, emb, rec_prod, rec_type, n_products, calibration) -> "Retriever":
+        from .selection import selected_channels
         f = cfg.section("fusion")
-        return cls(emb, rec_prod, rec_type, n_products, calibration,
-                   tuple(f.get("channels", ("image", "title", "desc"))),
+        return cls(emb, rec_prod, rec_type, n_products, calibration, tuple(selected_channels(cfg)),
                    float(f.get("tau", 1.0)), f.get("method", "lse"))
 
 

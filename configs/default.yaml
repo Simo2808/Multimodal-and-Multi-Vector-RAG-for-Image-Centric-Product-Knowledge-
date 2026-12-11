@@ -66,7 +66,7 @@ calibration:
     ref_column: ref_id             # product of the photo, left out of the statistics
 
 fusion:
-  channels: [image, title, desc]   # thesis selection; replaced by the automatic selection (step 7)
+  channels: auto                   # auto: the channels chosen by `selection` (selection.json); or a list
   method: lse                      # lse (S3) or max (S1)
   tau: 1.0
 reranker:
@@ -91,6 +91,14 @@ background:
     hash_threshold: 10
     category_skip_levels: 2        # category path compared without its first levels
     placeholder_ids: []            # products whose main photo is a placeholder
-selection: {}      # step 7: coverage threshold, bootstrap B, alpha
+selection:
+  # Automatic channel selection (src/ragmm/selection.py) on the generated text background.
+  coverage_min: 0.5                # candidate channels: share of products with at least one record
+  margin: 1.0                      # non-inferiority margin, MRR points: a channel is removed if the
+                                   # lower bound of the 95% interval of ΔMRR is >= -margin
+  bootstrap: 10000
+  seed: 0
+  level: 0.95
+  metric: MRR
 evaluation: {}     # step 8: metrics, bootstrap, judges
 generation: {}     # step 9: generator, prompt version

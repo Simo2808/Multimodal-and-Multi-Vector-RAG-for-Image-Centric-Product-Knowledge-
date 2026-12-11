@@ -10,6 +10,9 @@ catalog:
 encoder:
   query_instruction: "Retrieve fashion products relevant to the query."
 
+fusion:
+  channels: [image, title, desc]   # the thesis choice (ablation-tipi, exp-1-calibrazione)
+
 reranker:
   instruction: "Retrieve fashion products relevant to the query."
 
