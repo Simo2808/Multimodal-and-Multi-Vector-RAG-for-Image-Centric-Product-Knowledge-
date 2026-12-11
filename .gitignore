@@ -26,3 +26,6 @@ dist/
 # secrets
 .env
 *.key
+
+# synthetic test data
+!tests/fixtures/*.jsonl

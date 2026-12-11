@@ -25,8 +25,8 @@ Read this file at the start of every step; update it before closing a step.
 | Step | Content | Status |
 |---|---|---|
 | 0 | Inventory, notebook map, skeleton, this log | done, branch `step-00-skeleton` |
-| 1 | `config`, `catalog`, `channels`, `records` | next |
-| 2 | `encoders`, `index` | todo |
+| 1 | `config`, `catalog`, `channels`, `records` | code done, branch `step-01-records`; waiting for `checks/step_01.ipynb` |
+| 2 | `encoders`, `index` | next |
 | 3 | `scoring`, `calibration`, `retriever` (S3) | todo |
 | 4 | `reranker` (S4, text and mixed instructions) | todo |
 | 5 | photo queries: M-joint, photo-only | todo |
@@ -77,6 +77,50 @@ Read this file at the start of every step; update it before closing a step.
 - Publishing: git push from the session is not authorized yet; the small files go through the
   GitHub connector, the notebooks of `experiments/` are uploaded by the author.
 
+## Step 1 — `config`, `catalog`, `channels`, `records`
+
+Reference: `baselne-sistemi-test-c.ipynb` cells 8–9. The record code is the same (hash of the
+logic) in every v3 notebook: the 04/05 folders, `selective-search-0`, the `*-new-dataset` filters,
+and, without comments, the 06 folder. The older `620eb6bd` variant (01 and 03 folders) predates v3.
+
+Files:
+- `channels.py`: `as_text` (`_s`), `chunk_words`, `clean_text`, `details_text` copied verbatim;
+  `whitespace_text` (title) and `path_text` (category) wrap the two inline expressions of cell 9;
+  `CLEANERS` maps the YAML names `whitespace`, `path`, `text`, `key_value` to them.
+- `catalog.py`: `load_catalog(path, images_dir, fields, sha256)` (file order, as cell 8),
+  `Catalog.get(p, name)` through the field mapping, `Catalog.image_path` (images dir / basename,
+  as `img_path`), `sha256_file`, `check_sha256`, `catalog_from_config`.
+- `records.py`: channel specification (`DEFAULT_CHANNELS` = cell 9), `build_records` → `Records`
+  (`records` list of `(product, channel, text|None)`, `prod`, `type`, `texts`, `counts()`),
+  `records_from_config`.
+- `config.py`: `load_config(path, overrides)`, `Config.section/resolve/prompt/prompt_hashes`,
+  `Prompt(name, path, text, sha256)`, `validate` (channel spec, prompt files exist).
+  Relative paths are resolved against `root` (default `..` from the YAML file).
+- `configs/default.yaml`: `root`, `prompts: {}`, `catalog` (path, images dir, sha256, field
+  mapping with `audience: null`, `group: null`), `channels` (`chunk_words: 100`, the six channels).
+- Tests: `tests/fixtures/make_catalog.py` → `catalog.jsonl` (13 invented products, one per
+  rule: HTML and duplicates, description under 5 words, empty channels, 350-word features,
+  250-word description, empty detail values, empty title, root-only category, title spaces,
+  string description, exactly 100 words, non-string detail values); `tests/notebook_code.py`
+  runs cell 9 (with `_s` from cell 8) read from the notebook file;
+  `tests/test_records.py`: equivalence with the notebook, YAML spec = default, the cases one by
+  one, channel functions, sha check, field mapping on a catalog with other field names.
+  `pytest`: 7 passed.
+- Local sanity run on the author's copy of the real catalog (not committed): 16220 records,
+  `{image 2483, title 2483, category 2483, desc 3223, feat 3065, det 2483}` — the counts printed
+  by the set C notebook — and records identical to the notebook code.
+- `checks/step_01.ipynb` (CPU, Internet on): clones this branch, builds the records with the
+  YAML, compares with `rec_prod_v3.npy`/`rec_type_v3.npy` and with the notebook code, checks the
+  catalog sha256. Dry-run on a simulated Kaggle input: PASSED.
+
+Deviations (no effect on the thesis catalog):
+- `path_text` accepts a missing category list (`None` → no category record); the notebook would
+  raise. All 2483 products have categories.
+- Clarification of the 100-word rule: blocks apply to the channels with `max_blocks` (description,
+  features, details), as in the notebook; title and category stay one record.
+
+Real-data check: pending.
+
 ## Open questions
 
 - `bgM_query.csv`: the reference is the author's copy (sha256 `c2e2fbd7…`, 499 queries); the
@@ -86,23 +130,31 @@ Read this file at the start of every step; update it before closing a step.
 - Thesis documents (pre-registrations, generation task definition) not included for now.
 - Early prototypes not in the zip (`tesi-prima-prova`, `step1_colpali_setup`, …): left out.
 
-## Next step: step 1 — `config`, `catalog`, `channels`, `records`
+## Next step: step 2 — `encoders`, `index`
 
-Reference: `baselne-sistemi-test-c.ipynb` cell 9 (identical in test-set-query-img cell 7,
-query-con-immagini, query-miste-testing); field names from `dataset_v2.ipynb`.
+References:
+- Catalog encoding: cell 10 of `ablation-tipi` / `exp-1-calibrazione` / `exp-3-fusione` (same
+  code): sentence-transformers `Qwen/Qwen3-VL-Embedding-2B`, fp16; `encode(batch,
+  batch_size=len(batch), normalize_embeddings=True, convert_to_numpy=True)` as float32, **no
+  prompt** for documents (check what the model's default prompt does: the set C log says
+  "Default prompt name is set to 'default'"); text records first (batch 32), then images
+  (batch 16); images: `Image.open(...).convert("RGB")`, `thumbnail((448, 448))`. Find the cell
+  that loads `model` (model kwargs) in the same notebooks.
+- Text queries: `baselne-sistemi-test-c` cell 13: `encode(texts, prompt=QUERY_INSTR,
+  batch_size=32, normalize_embeddings=True)`, `QUERY_INSTR` from the YAML.
+- Photo and photo + text queries: `query-con-immagini` (photo encoding, test V) and
+  `query-miste-testing` (official `Qwen3VLEmbedder` class from the cloned
+  `QwenLM/Qwen3-VL-Embedding` repo, `emb_model.process(items)`, 448 px) — read both before
+  writing; the joint encoder may be finished in step 5.
 
-1. `channels.py`: copy `clean_text`, `details_text`, `chunk_words(text, n=100, max_chunks=3)`.
-2. `catalog.py`: read JSONL; `_s` helper; image path = images dir / basename(`image_path`);
-   field mapping from the YAML (title, categories, description, features, details, image,
-   optional audience and group).
-3. `records.py`: same order as the notebook — image; title; category (`" > ".join(categories[1:])`,
-   if not empty); description blocks (only if ≥ 5 words, max 3); features blocks (max 3);
-   details (max 1 block). Returns `rec_prod`, `rec_type`, texts.
-   Channel rules (source field, cleaner, min words, max blocks) in the YAML.
-4. `config.py`: load YAML, resolve prompt files, sha256 of each prompt, basic validation.
-5. `tests/fixtures/`: synthetic catalog (~10 products, same schema, edge cases: description
-   under 5 words, missing features/details, text over 300 words, HTML tags, duplicates).
-6. Equivalence test: execute the notebook's cell 9 source (read from the .ipynb) on the fixture
-   and compare with `records.build_records`.
-7. `checks/step_01.ipynb` (CPU): on the real catalog, compare `rec_prod`/`rec_type` with
-   `rec_prod_v3.npy`/`rec_type_v3.npy` and the texts with the notebook code.
+Tasks:
+1. `encoders.py`: a `TextImageEncoder` wrapping the sentence-transformers model (documents, text
+   queries, images) and a `JointEncoder` wrapping `Qwen3VLEmbedder`; model names, dtype, image
+   size, batch sizes, query instruction in the YAML (`encoder` section). Lazy imports of torch.
+2. `index.py`: `build_index(records, catalog, encoder)` → `emb` in record order; save/load
+   `artifacts/<catalog>/index/` (`emb.npy`, `rec_prod.npy`, `rec_type.npy`, `meta.json` with
+   model, config hash, catalog sha256).
+3. Tests with a fake encoder (deterministic vectors): order of records, text-then-image filling,
+   normalization, save/load round trip.
+4. `checks/step_02.ipynb` (GPU): encode ~50 records (text and image) and ~20 queries with the
+   package, compare with `emb_v3.npy` and `qemb_testC.npy` rows (cosine > 0.999).
