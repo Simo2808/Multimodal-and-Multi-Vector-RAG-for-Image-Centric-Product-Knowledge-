@@ -494,8 +494,24 @@ PASS - same choice as the thesis | selected ['image', 'title', 'desc']
 Reading: the generated queries "vote" like the real ones of set C in every row (same direction and
 similar size): the image is indispensable; features and details make S3 worse (removing them
 gains about 2 points on both); category, title and description are close to zero when all six
-are present (they overlap); the order in which the elimination removed the channels is in
-`ablation.csv`.
+are present (they overlap).
+
+Rounds of the elimination (`ablation.csv`, sent by the author; ΔMRR in points, 95% interval):
+
+| Round | Set (MRR) | Removed | Why |
+|---|---|---|---|
+| 1 | all six (50.76) | feat: +1.90 [−0.10, +3.91] | removable, best Δ (det +1.73 [+0.66, +3.01] also removable) |
+| 2 | without feat (52.67) | det: +2.36 [+0.61, +4.25] | the only removable one |
+| 3 | without feat, det (55.03) | category: −0.13 [−0.96, +0.66] | lower bound −0.96 ≥ −1, by 0.04 points |
+| 4 | image, title, desc (54.89) | none | title −0.48 [−3.02, +1.92], desc +0.25 [−2.59, +3.03], image −29.35 |
+
+Reading, with the author: in the last round title and description do not show a measurable
+contribution on their own (means about zero); they are kept because their intervals (±2.5–3
+points with 248 queries) do not exclude a cost larger than 1 point. The procedure is conservative:
+it keeps what it cannot show to be negligible. With more generated queries the intervals would
+narrow and one of the two could be removed if its contribution is really null (they overlap, so
+removing one at a time the other compensates). The removal of category is borderline (−0.96 vs
+the −1 margin).
 
 ## Future work (decided with the author)
 
