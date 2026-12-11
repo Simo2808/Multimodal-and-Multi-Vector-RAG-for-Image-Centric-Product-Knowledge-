@@ -26,8 +26,8 @@ Read this file at the start of every step; update it before closing a step.
 |---|---|---|
 | 0 | Inventory, notebook map, skeleton, this log | done, branch `step-00-skeleton` |
 | 1 | `config`, `catalog`, `channels`, `records` | done, check passed (branch `step-01-records`) |
-| 2 | `encoders`, `index` | next |
-| 3 | `scoring`, `calibration`, `retriever` (S3) | todo |
+| 2 | `encoders`, `index` | done, check passed (query encoding verified in the step 3 check) |
+| 3 | `scoring`, `calibration`, `retriever` (S3) | next |
 | 4 | `reranker` (S4, text and mixed instructions) | todo |
 | 5 | photo queries: M-joint, photo-only | todo |
 | 6 | `background` (text set, photo + text set) | todo |
@@ -130,6 +130,59 @@ PASS - rec_type equal to rec_type_v3
 PASS - texts equal to the notebook code
 ```
 
+## Step 2 — `encoders`, `index`
+
+References: ablation-tipi cells 8 (model loading) and 10 (catalog encoding; same code in
+exp-1-calibrazione, exp-3-fusione and the other v3 notebooks), baselne-sistemi-test-c cell 13
+(text queries), query-con-immagini cell 13 (photos, `ENC_SIDE = 448`).
+
+Files:
+- `encoders.py`: `load_image(path, side)` (RGB, `thumbnail((side, side))`); `STEncoder` with
+  `encode_texts` (batches of 32, no prompt), `encode_images` (batches of 16, no prompt),
+  `encode_queries` (one call, `prompt=query_instruction`, `batch_size=32`), all
+  `normalize_embeddings=True`, float32; the model is loaded on first use as in cell 8
+  (`SentenceTransformer(name, device, model_kwargs={"torch_dtype": float16})`); a model object
+  can be injected (`st_model=`) for tests. Documents are encoded without passing a prompt, as in
+  the notebooks: whatever default prompt the model applies, it applies in both.
+- `index.py`: `build_index` (text records first, then images, each at its record row, as
+  `put`), `save_index` / `load_index` (`emb.npy`, `rec_prod.npy`, `rec_type.npy`, `meta.json`;
+  `load_index` repeats the notebook asserts), `import_index` (store the thesis `emb_v3.npy` as an
+  index after checking it against the records), `index_meta`, `index_dir`
+  (`<artifacts>/<catalog name>/index`).
+- `config.py`: `extends: <file>` with recursive merge (`deep_merge`, `read_yaml`).
+- `configs/default.yaml`: `artifacts`, `catalog.name: fashion_v3`, `encoder` section with the
+  generic instruction `"Retrieve products relevant to the query."`.
+- `configs/thesis.yaml`: `extends: default.yaml`, thesis instruction
+  `"Retrieve fashion products relevant to the query."`.
+- Tests: `tests/fake_model.py` (deterministic vectors from the input and the prompt);
+  `notebook_code.notebook_index` runs ablation-tipi cell 10 (encoding branch) with the fake
+  model; `tests/test_index.py`: index identical to the notebook, batch sizes and prompts,
+  thesis instruction from `thesis.yaml`, image resizing, save/load/import round trip and a
+  mismatch caught. `pytest`: 12 passed.
+- `checks/step_02.ipynb` (GPU): same batches as the notebook (64 texts, 16 images, cos > 0.999),
+  a random sample (60 texts, 20 images, cos > 0.995), the text queries of the first saved pair found
+  (`qemb_testC.npy`, else `qemb_v2.npy`, else `qemb_gen.npy`; cos > 0.999). Dry-run with the fake model on a simulated input: PASSED (paths and code only).
+
+Deviations: none in the logic. Moved to step 5: the joint photo + text encoder
+(`Qwen3VLEmbedder`), together with the photo-only queries.
+
+Real-data check (`checks/step_02.ipynb`, run by the author on Kaggle GPU, 2026-12-11): PASSED.
+
+```
+no saved query vectors found: the query check is skipped
+PASS - texts, same batches: n=64  min cos=0.99951  mean=1.00009  (threshold 0.999)
+PASS - images, same batch: n=16  min cos=0.99953  mean=1.00014  (threshold 0.999)
+PASS - texts, random sample: n=60  min cos=0.99954  mean=1.00008  (threshold 0.995)
+PASS - images, random sample: n=20  min cos=0.99960  mean=1.00016  (threshold 0.995)
+```
+
+Notes: not bit-identical even with the same batches (min cos 0.9995): fp16 and newer library
+versions on Kaggle; the saved vectors are fp16-normalized, hence a mean slightly above 1.
+The author has no saved query vectors (`qemb_*.npy`): the query encoding is verified in the
+step 3 check, by reproducing the set C metrics with queries encoded by the package.
+The check notebook now removes any older clone and stale `ragmm` imports before running
+(an old clone from the step 1 check caused an ImportError on the first run).
+
 ## Open questions
 
 - `bgM_query.csv`: the reference is the author's copy (sha256 `c2e2fbd7…`, 499 queries); the
@@ -139,31 +192,26 @@ PASS - texts equal to the notebook code
 - Thesis documents (pre-registrations, generation task definition) not included for now.
 - Early prototypes not in the zip (`tesi-prima-prova`, `step1_colpali_setup`, …): left out.
 
-## Next step: step 2 — `encoders`, `index`
+## Next step: step 3 — `scoring`, `calibration`, `retriever` (S3)
 
-References:
-- Catalog encoding: cell 10 of `ablation-tipi` / `exp-1-calibrazione` / `exp-3-fusione` (same
-  code): sentence-transformers `Qwen/Qwen3-VL-Embedding-2B`, fp16; `encode(batch,
-  batch_size=len(batch), normalize_embeddings=True, convert_to_numpy=True)` as float32, **no
-  prompt** for documents (check what the model's default prompt does: the set C log says
-  "Default prompt name is set to 'default'"); text records first (batch 32), then images
-  (batch 16); images: `Image.open(...).convert("RGB")`, `thumbnail((448, 448))`. Find the cell
-  that loads `model` (model kwargs) in the same notebooks.
-- Text queries: `baselne-sistemi-test-c` cell 13: `encode(texts, prompt=QUERY_INSTR,
-  batch_size=32, normalize_embeddings=True)`, `QUERY_INSTR` from the YAML.
-- Photo and photo + text queries: `query-con-immagini` (photo encoding, test V) and
-  `query-miste-testing` (official `Qwen3VLEmbedder` class from the cloned
-  `QwenLM/Qwen3-VL-Embedding` repo, `emb_model.process(items)`, 448 px) — read both before
-  writing; the joint encoder may be finished in step 5.
+References (read before writing):
+- compact version of the whole S3: `generation-0` cell 11 (`product_scores`, `s3_scores`);
+- per-channel max and global z: `exp-1-calibrazione`, `exp-3-fusione` (LSE, τ), `baselne-sistemi-test-c`
+  (S0, S1, S3 on set C; background = `queries_v2` + `queries_generiche`, 533 queries, encoded with
+  the thesis instruction; `qemb_v2.npy`, `qemb_gen.npy`);
+- for photo queries the background excludes the query's own product (step 5).
 
 Tasks:
-1. `encoders.py`: a `TextImageEncoder` wrapping the sentence-transformers model (documents, text
-   queries, images) and a `JointEncoder` wrapping `Qwen3VLEmbedder`; model names, dtype, image
-   size, batch sizes, query instruction in the YAML (`encoder` section). Lazy imports of torch.
-2. `index.py`: `build_index(records, catalog, encoder)` → `emb` in record order; save/load
-   `artifacts/<catalog>/index/` (`emb.npy`, `rec_prod.npy`, `rec_type.npy`, `meta.json` with
-   model, config hash, catalog sha256).
-3. Tests with a fake encoder (deterministic vectors): order of records, text-then-image filling,
-   normalization, save/load round trip.
-4. `checks/step_02.ipynb` (GPU): encode ~50 records (text and image) and ~20 queries with the
-   package, compare with `emb_v3.npy` and `qemb_testC.npy` rows (cosine > 0.999).
+1. `scoring.py`: `product_scores(S, rec_prod, rec_type, channels, n_products)` (max per product
+   with `np.maximum.reduceat`, `-inf` where a product has no record of the channel).
+2. `calibration.py`: `fit(S_bg, ...)` → `{channel: (mu, sigma)}` from the finite background
+   scores; save/load `calibration.json` (with the background sha and the index meta).
+3. `retriever.py`: `s3_scores` (z per channel, NaN for missing, normalized LSE with τ from the
+   YAML), ranking with `argsort(-, kind="stable")`; S0/S1 as helpers only if a notebook needs them
+   for the check.
+4. Tests: equivalence with `generation-0` cell 11 code on random vectors; missing channels;
+   τ → 0 gives the max.
+5. `checks/step_03.ipynb` (GPU, because no saved query vectors exist): encode with the package the
+   533 background queries and the 400 set C queries, then with `emb_v3.npy` reproduce S3 (and
+   S0, S1 if cheap) on set C: R@1, R@10, MRR of the seed for the known-item queries, equal to the
+   values printed in `baselne-sistemi-test-c`.
