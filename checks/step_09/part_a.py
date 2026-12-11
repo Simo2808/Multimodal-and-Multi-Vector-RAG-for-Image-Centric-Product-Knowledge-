@@ -20,7 +20,17 @@ from ragmm.generation.context import contexts_from_files, grades_from_files, exp
 from ragmm.generation.generators import read_generations
 from ragmm.evaluation.generation_metrics import decision_frame, metric_value
 
-find = lambda name, required=True: next(INPUT.rglob(name), None) if not required else next(INPUT.rglob(name))
+def find(name, required=True):
+    f = next(INPUT.rglob(name), None)
+    if f is None and required:
+        raise FileNotFoundError(f"{name} not found under {INPUT}")
+    return f
+
+NEEDED = ["generazioni_pilota_gen-v3.csv", "testC_query.csv", "query_fuori_catalogo.csv", "candidati_testC_top50.csv",
+          "rerank_scores_testC.csv", "judgments_testC.csv", "*dataset_fashion_v3.jsonl", "images_v3"]
+OPTIONAL = ["contesto_ooc_top5.csv", "judgments_ooc.csv", "revisione_esito_ooc.csv"]
+print("missing (needed):", [n for n in NEEDED if find(n, False) is None] or "none")
+print("missing (optional):", [n for n in OPTIONAL if find(n, False) is None] or "none")
 cfg = load_config(REPO / "configs/thesis.yaml", overrides={"catalog": {
     "path": str(find("*dataset_fashion_v3.jsonl")), "images_dir": str(find("images_v3"))}})
 GEN = cfg.section("generation")
@@ -34,9 +44,12 @@ res.append((f"prompt sha12 {sha12(gen_instr)} = the pilot's {sorted(G['prompt_sh
 print("answers:", len(G), "| generators:", sorted(G["generator"].unique()))
 
 # contexts: the pilot's contexts must be the first 5 of S4 rebuilt from the files
-ctx = contexts_from_files(find("candidati_testC_top50.csv"), find("rerank_scores_testC.csv"), find("contesto_ooc_top5.csv"))
-same_ctx = sum(ctx.get(q) == c.split() for q, c in zip(G["query_id"], G["context"]))
-res.append((f"pilot contexts = contexts rebuilt from candidates + logits / OOC file: {same_ctx}/{len(G)}", same_ctx == len(G)))
+# (without contesto_ooc_top5.csv only the set C contexts are rebuilt; the OOC ones are taken from the pilot file)
+ctx = contexts_from_files(find("candidati_testC_top50.csv"), find("rerank_scores_testC.csv"), find("contesto_ooc_top5.csv", False))
+chk = G if find("contesto_ooc_top5.csv", False) else G[G["query_id"].map(subset_of) == "C"]
+same_ctx = sum(ctx.get(q) == c.split() for q, c in zip(chk["query_id"], chk["context"]))
+res.append((f"pilot contexts = contexts rebuilt from candidates + logits"
+            f"{' / OOC file' if len(chk) == len(G) else ' (set C only: no OOC file)'}: {same_ctx}/{len(chk)}", same_ctx == len(chk)))
 CTX = dict(zip(G["query_id"], G["context"].str.split()))
 
 # queries (thesis files)
