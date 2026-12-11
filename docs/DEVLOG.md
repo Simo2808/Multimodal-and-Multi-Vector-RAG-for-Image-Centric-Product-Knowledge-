@@ -33,7 +33,7 @@ Read this file at the start of every step; update it before closing a step.
 | 6 | `background` (text set, photo + text set) | done, check passed, merged |
 | 7 | `selection` | done, check passed, merged |
 | 8 | `evaluation` (retrieval) | done, check passed with a documented deviation in (b) |
-| 9 | `generation` + generation judge and metrics | next |
+| 9 | `generation` + generation judge and metrics | done, real-data check pending (branch `step-09-generation`) |
 | 10 | `pipeline`, `cli`, final YAML, end-to-end checks, README draft | todo |
 
 ## Decisions (from the design discussion)
@@ -597,6 +597,70 @@ grade ≥ 90%, |mean Δ| and |median Δ| < 0.01), set after this run. Exact repr
 judge scores would need the library versions of the thesis (unknown: the notebooks installed the
 latest ones) — future work.
 
+## Step 9 — `generation`, generation judge and metrics
+
+Decisions taken with the author at the start of the step: the generator is configurable in the
+YAML (base: Gemma 3 12B 4-bit on 2 GPUs; GPT through the Responses API, model to be set); the
+check covers (a) the pilot recomputed on CPU from the saved answers and judge caches and (b) a GPU
+re-generation of 5 pilot answers; no API re-run of the judge. The author has all the files.
+
+References: `gen_lib.py` (imported as is by the tests), tesi-generazione cells 2 (generators), 8
+(`GemmaHF`, `OpenAIGen`), 10 (loop and columns), generation-eval cells 6 (reading the
+generations), 8 (parsing), 10 (decision), 12 (cache, sync and batch), 14 (extraction), 16
+(verification), 18 (metrics, comparisons, Holm).
+
+Files:
+- Prompts, verbatim from gen_lib, listed under `prompts`: `prompts/generation/gen-v3.txt`
+  (sha12 `707902ce20c6` = `PROMPT_SHA`), `prompts/evaluation/judge_gen_extract.txt` (`bb95ff645961`),
+  `prompts/evaluation/judge_gen_verify.txt` (`6f236b3fd3c8`).
+- `generation/prompt.py`: constants (K 5, card words 300/100/60, image side 896, 120 words, labels),
+  `first_words`, `sha12`, `product_of`, `product_card`, `load_img`, `build_content` (instructions
+  passed in, not a global), `to_jpeg_b64`.
+- `generation/parse.py`: `RX_OUT`, `RX_CIT`, `parse`, `FORMAT_CHECKS` (keys in English).
+- `generation/context.py`: `contexts_from_files` (= `load_contexts`), `grades_from_files`,
+  `expected_outcomes` (= `load_expected`, optional review file), `subset_of`.
+- `generation/generators.py`: `GemmaGenerator`, `OpenAIGenerator` (client injectable), `GENERATORS`,
+  `COLUMNS`, `run_generation` (one row per answer, saved at once, resumes, refuses a file made with
+  another prompt), `read_generations` (accepts the thesis files: Italian columns, pilot without
+  `generatore`).
+- `evaluation/generation_judge.py`: versions, schemas, `extract_key`/`verify_key` (identical keys:
+  the thesis caches are reused as they are), `extract_params`, `verify_params`, `tool_input`,
+  `usage_of`, `clean_verdicts`, `JudgeRunner` (cache, sync or batch, injectable client, caches
+  found in other folders copied to the work folder; with no client a missing request stops),
+  `extract_claims` (cell 14), `verify_claims` (cell 16).
+- `evaluation/generation_metrics.py`: `f1_macro`, `per_answer_faithfulness`, `METRICS`,
+  `metric_value`, `bootstrap_ci`, `paired_compare`, `cohen_kappa`, `holm` from `stats.py`
+  (identical to gen_lib's, tested); `decision_frame` (cell 10), `metrics_table` and
+  `comparisons_table` (cell 18).
+- `configs/default.yaml`: `generation` (prompt version, context size, generators, judge model
+  `claude-sonnet-5-5`, mode, extra, stats B 10 000, seed 20261208).
+- `pyproject.toml` unchanged (`api` extra already lists `anthropic`, `openai`).
+- Tests (`tests/test_generation.py`, gen_lib imported from `experiments/08_generation/`): prompt
+  files and constants = gen_lib; cards, message, JPEG = gen_lib; `parse` = gen_lib on 14 answers
+  (formats, CITED on its own line, out of range, >120 words, invalid); contexts, grades, expected
+  outcome and review = gen_lib; judge keys, params, `tool_input`, `usage_of`, `clean_verdicts` =
+  gen_lib; metrics, intervals, paired comparisons, Holm, κ = gen_lib; metric table = loop of cell
+  18; extraction and verification with a fake client = cells 14 and 16 run with gen_lib on the
+  same cache, second run fully cached, cache reused from another folder; generation loop with a
+  fake generator (resume, columns, prompt check); OpenAI input; config. `pytest`: 62 passed.
+- `checks/step_09.ipynb` with the launcher pattern: the notebook clones the branch and runs
+  `checks/step_09/part_a.py` and `part_b.py` from the repository (`%run -i`), so a fix needs only a
+  re-run. (a) CPU, no API: prompt sha, pilot contexts = contexts rebuilt from candidates + logits
+  and the OOC file, format checks, expected outcome, extraction and verification from the caches,
+  metric table = published pilot (F1 macro 0.729 / C 0.778 / OOC 0.400; faithfulness 0.888 / 0.893
+  / 0.867; contradiction rate 0.038 / 0.031 / 0.067; clean answers 0.667; 161 claims with a
+  verdict, NOT_ENOUGH_INFO share 0.074534, 18 general claims, 15 answers with claims). (b) GPU:
+  Gemma re-answers 5 pilot queries (3 C, 2 OOC): same outcome and same cited products in ≥ 4/5,
+  identical texts reported only (criterion set by Claude before the run). Dry run of (a) on fake
+  files (`RAGMM_CHECK_ROOT`, catalog sha off): runs end to end, cache hits 9/9 and 8/8.
+
+Deviations: none in the logic. Names in English (parse keys, columns, metric names: `decision_f1_macro`,
+`faithfulness`, `contradiction_rate`, `clean_answers`; subsets "all", "C", "out of catalog";
+"invalid format"). The cache file names stay the thesis ones (`cache_estrazione.jsonl`,
+`cache_verifica.jsonl`) so that existing caches are found. Not ported (stay in the notebooks):
+the human-check sample export and the cost table (cells 22, 24); the package gives `cohen_kappa`
+and `usage_of` for them.
+
 ## Future work (decided with the author)
 
 - Text background: with the generated set (248 known-item queries) S3 on set C loses 1.7 MRR
@@ -617,14 +681,17 @@ latest ones) — future work.
 - Thesis documents (pre-registrations, generation task definition) not included for now.
 - Early prototypes not in the zip (`tesi-prima-prova`, `step1_colpali_setup`, …): left out.
 
-## Next step: step 9 — `generation`, generation judge and metrics
+## Next step: step 10 — `pipeline`, `cli`, final YAML, end-to-end checks, README
 
-References (read before writing): `gen_lib.py` (prompt gen-v3 with sha, product cards, adapters
-for Gemma and OpenAI, parsing), `tesi-generazione` (one generator at a time), `generation-0`
-(pilot), `generation-eval` (claim extraction and verification with Claude Sonnet 5.5,
-`output_config.format json_schema`, cache and batch, decision F1 macro, faithfulness,
-contradiction rate, clean answers, bootstrap and permutation, human sample and κ).
+Before starting: record the step 9 real-data check output above (and any deviation).
 
-Tasks: `generation/` (from gen_lib, prompts in `prompts/generation/`), `evaluation/` generation
-judge and metrics (prompts in `prompts/evaluation/`), κ; tests against the notebook and gen_lib
-code; check on the saved generations and judgments.
+Tasks (to be agreed with the author at the start of the step):
+- `pipeline.py`: one object from config to answer — catalog, records, encoders, index,
+  calibration (with the background sets), channel selection (`auto` or fixed), retriever S3,
+  reranker S4, photo and mixed queries, generation with the configured generator; judge and
+  metrics as an evaluation entry point.
+- `cli.py`: commands for the stages (index, background, select, retrieve, rerank, generate,
+  evaluate), each reading the YAML and writing to `artifacts/`.
+- Final YAML: `configs/default.yaml` (generic) and `configs/thesis.yaml` (reproduction) reviewed.
+- End-to-end checks: a fake end-to-end test on the synthetic catalog; a real-data run on Kaggle.
+- README draft, written together with the author.

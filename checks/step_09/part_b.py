@@ -1,0 +1,21 @@
+# Step 9 check, part (b), GPU: the package's Gemma generator re-answers 5 pilot queries (3 of set C,
+# 2 out of catalog) with the same prompt and contexts; outcome and cited products are compared with
+# the saved answers. Run after part_a.py, from checks/step_09.ipynb (`%run -i`).
+from ragmm.generation.generators import GemmaGenerator
+from ragmm.generation.prompt import build_content
+
+pick = list(G.loc[G["query_id"].map(subset_of) == "C", "query_id"][:3]) + \
+       list(G.loc[G["query_id"].map(subset_of) == "out of catalog", "query_id"][:2])
+gen = GemmaGenerator(GEN["generators"]["gemma-12b"])
+saved = dict(zip(G["query_id"], G["answer"]))
+same_out = same_cit = same_txt = 0
+for q in pick:
+    text, info = gen.generate(build_content(gen_instr, cat, CTX[q], qtext[q]))
+    a, b = parse(text), parse(saved[q])
+    same_out += a["outcome"] == b["outcome"]; same_cit += a["cited_line"] == b["cited_line"]; same_txt += text.strip() == str(saved[q]).strip()
+    print(f"{q}: outcome {a['outcome']} (saved {b['outcome']}) | cited {a['cited_line'] or '-'} (saved {b['cited_line'] or '-'}) | "
+          f"same text {text.strip() == str(saved[q]).strip()} | tokens in {info['tokens_in']}")
+# criterion set before the run: greedy decoding, but 4-bit kernels and library versions can change a token
+res.append((f"Gemma re-generation on {len(pick)} pilot queries: same outcome {same_out}/{len(pick)}, same cited products "
+            f"{same_cit}/{len(pick)}, identical text {same_txt}/{len(pick)} (reported only)",
+            len(pick) == 5 and same_out >= 4 and same_cit >= 4))

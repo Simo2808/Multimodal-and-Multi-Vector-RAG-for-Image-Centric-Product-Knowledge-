@@ -11,6 +11,9 @@ prompts:           # name -> path of a multi-line prompt template
   background_examples: prompts/background/style_examples.txt # style examples shown in both
   background_pair: prompts/background/photo_text_pair.txt    # photo + text set
   judge_retrieval_vlm: prompts/evaluation/judge_retrieval_vlm.txt   # VLM relevance judge (0/1/2); thesis protocol
+  generation: prompts/generation/gen-v3.txt                  # generator instructions (gen-v3, sha12 707902ce20c6)
+  judge_gen_extract: prompts/evaluation/judge_gen_extract.txt  # generation judge, step 1 (claims); thesis protocol
+  judge_gen_verify: prompts/evaluation/judge_gen_verify.txt    # generation judge, step 2 (verdicts); thesis protocol
 
 catalog:
   name: fashion_v3
@@ -114,4 +117,14 @@ evaluation:
     max_pixels: 401408             # 512 * 28 * 28
     title_chars: 200
     save_every: 50
-generation: {}     # step 9: generator, prompt version
+generation:
+  prompt_version: gen-v3
+  context_size: 5                  # products shown to the generator: the first ones of S4
+  generators:                      # tesi-generazione, cell 2
+    gemma-12b: {kind: gemma, model: google/gemma-3-12b-it, max_new_tokens: 300, note: "4-bit nf4, float32 compute, greedy"}
+    gpt: {kind: openai, model: null, max_output_tokens: 2000, extra: {}, note: "Responses API; set a dated snapshot"}
+  judge:                           # generation-eval, cell 2
+    model: claude-sonnet-5-5
+    mode: sync                     # sync | batch (−50%)
+    extra: {}
+    stats: {B: 10000, seed: 20261208}
