@@ -494,8 +494,8 @@ PASS - same choice as the thesis | selected ['image', 'title', 'desc']
 Reading: the generated queries "vote" like the real ones of set C in every row (same direction and
 similar size): the image is indispensable; features and details make S3 worse (removing them
 gains about 2 points on both); category, title and description are close to zero when all six
-are present (they overlap), and the elimination keeps title and description and drops category in
-the later rounds.
+are present (they overlap); the order in which the elimination removed the channels is in
+`ablation.csv`.
 
 ## Future work (decided with the author)
 
