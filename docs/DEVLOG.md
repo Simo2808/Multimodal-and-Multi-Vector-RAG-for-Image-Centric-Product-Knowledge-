@@ -31,7 +31,7 @@ Read this file at the start of every step; update it before closing a step.
 | 4 | `reranker` (S4, text queries) | done, check passed |
 | 5 | photo queries: M-joint, M-RR, photo-only | done, check passed, merged |
 | 6 | `background` (text set, photo + text set) | done, check passed, merged |
-| 7 | `selection` | code done, branch `step-07-selection`; waiting for `checks/step_07.ipynb` |
+| 7 | `selection` | done, check passed |
 | 8 | `evaluation` | next |
 | 9 | `generation` | todo |
 | 10 | `pipeline`, `cli`, final YAML, end-to-end checks, README draft | todo |
@@ -472,7 +472,30 @@ Files:
 Deviations: none (new component). Note: a product without any record of the selected channels
 gets a NaN score and is never retrieved (not the case with image or title, present for every product).
 
-Real-data check: pending.
+Real-data check (`checks/step_07.ipynb`, run by the author on Kaggle with a GPU, 2026-12-11): PASSED.
+The automatic selection on the 248 generated queries chooses **image, title, desc**, the thesis
+channels. The per-round output was not pasted (it is in `ablation.csv` of the author's
+`selection.zip`).
+
+```
+set C S3 MRR: selected ['image', 'title', 'desc'] 52.35 | thesis ['image', 'title', 'desc'] 52.35 | Δ +0.00 [+0.00, +0.00]
+
+all six channels: MRR generated 50.76 | set C 46.58
+ without          generated ΔMRR              set C ΔMRR
+   image -25.11 [-29.58, -20.78] -23.46 [-28.43, -18.79]
+   title    +0.32 [-1.32, +2.01]    +0.82 [-1.09, +2.65]
+category    -0.47 [-1.06, -0.00]    -0.41 [-1.60, +0.76]
+    desc    -0.53 [-2.91, +1.70]    +0.48 [-1.63, +2.56]
+    feat    +1.90 [-0.10, +3.91]    +2.53 [+0.69, +4.50]
+     det    +1.73 [+0.66, +3.01]    +2.29 [+0.62, +4.03]
+PASS - same choice as the thesis | selected ['image', 'title', 'desc']
+```
+
+Reading: the generated queries "vote" like the real ones of set C in every row (same direction and
+similar size): the image is indispensable; features and details make S3 worse (removing them
+gains about 2 points on both); category, title and description are close to zero when all six
+are present (they overlap), and the elimination keeps title and description and drops category in
+the later rounds.
 
 ## Future work (decided with the author)
 
