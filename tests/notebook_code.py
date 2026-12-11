@@ -75,3 +75,56 @@ def notebook_rerank(cand, rr, k):
     src = cell_source(SET_C, 31)
     expr = src[src.index("sorted(CAND[q][:k]"):src.index(" for q in qids}")]
     return eval(expr, {"CAND": {"q": cand}, "RR": {("q", p): v for p, v in rr.items()}, "q": "q", "k": k})
+
+
+MIXED = ROOT / "experiments/06_image_and_mixed_queries/query-miste-testing.ipynb"
+
+
+def _block(src, start, end):
+    return src[src.index(start):src.index(end)]
+
+
+def notebook_joint(embedder, qimg, texts_files, instr):
+    """`joint` of query-miste-testing cell 11 with `embedder`; `texts_files` = (files, texts)."""
+    import contextlib
+    import types
+    src = cell_source(MIXED, 11)
+    code = _block(src, "def enc_official", "chk = TEST.head(8)")
+    torch = types.SimpleNamespace(no_grad=contextlib.nullcontext)
+    ns = {"np": np, "embedder": embedder, "tqdm": lambda x, **k: x, "torch": torch, "qimg": qimg, "QUERY_INSTR": instr}
+    exec(code, ns)
+    files, texts = texts_files
+    return ns["enc_official"]([{"image": qimg(f), "text": t, "instruction": instr} for f, t in zip(files, texts)])
+
+
+def notebook_calib(emb, rec_prod, rec_type, n_products, Q, own):
+    """`calib(Q, own)` of query-miste-testing cell 13 (with `product_scores` of cell 7)."""
+    c7 = cell_source(MIXED, 7)
+    ps = _block(c7, "def product_scores", "ar = np.arange(P)")
+    c13 = cell_source(MIXED, 13)
+    calib = _block(c13, "def calib", "STATS = ")
+    ns = {"np": np, "emb": emb, "rec_prod": rec_prod, "rec_type": rec_type, "P": n_products,
+          "TYPES3": ["image", "title", "desc"]}
+    exec(ps, ns); exec(calib, ns)
+    return ns["calib"](Q, own)
+
+
+def notebook_reranked_order(cand, rr):
+    """The order of `reranked_ranks` (query-miste-testing cell 19): all candidates by logit."""
+    return sorted(cand, key=lambda p: -rr[p])
+
+
+def notebook_mixed_metrics():
+    """`ranks_of` (cell 7, with `ar`) and `metrics_from_ranks` (cell 15) of query-miste-testing."""
+    c7 = cell_source(MIXED, 7)
+    ranks = _block(c7, "ar = np.arange(P)", 'print(P, "prodotti')
+    c15 = cell_source(MIXED, 15)
+    metr = _block(c15, "def metrics_from_ranks", "RANK = {s:")
+    return ranks, metr
+
+
+def mixed_metric_functions(n_products):
+    ranks, metr = notebook_mixed_metrics()
+    ns = {"np": np, "P": n_products}
+    exec(ranks, ns); exec(metr, ns)
+    return ns["ranks_of"], ns["metrics_from_ranks"]

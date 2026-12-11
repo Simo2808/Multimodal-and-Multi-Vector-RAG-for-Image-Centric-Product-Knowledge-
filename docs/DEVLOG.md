@@ -29,8 +29,8 @@ Read this file at the start of every step; update it before closing a step.
 | 2 | `encoders`, `index` | done, check passed (query encoding verified in the step 3 check) |
 | 3 | `scoring`, `calibration`, `retriever` (S3) | done, check passed |
 | 4 | `reranker` (S4, text queries) | done, check passed |
-| 5 | photo queries: M-joint, M-RR, photo-only | next |
-| 6 | `background` (text set, photo + text set) | todo |
+| 5 | photo queries: M-joint, M-RR, photo-only | code done, branch `step-05-photo-queries`; waiting for `checks/step_05.ipynb` |
+| 6 | `background` (text set, photo + text set) | next |
 | 7 | `selection` | todo |
 | 8 | `evaluation` | todo |
 | 9 | `generation` | todo |
@@ -289,6 +289,51 @@ PASS - logits vs saved: 500 pairs, max |diff| 0.0000, mean 0.0000 (threshold 0.0
 PASS - same reranked order as with the saved logits: 10/10 queries
 ```
 
+## Step 5 — photo queries (M-joint, M-RR, photo-only)
+
+Decisions taken with the author at the start of the step:
+- photo-only queries are reranked like the mixed ones: photo + "products like this one" with
+  the mixed-query instruction (one path for every query with a photo);
+- no descriptive run of the photo-only path on test V.
+
+References: query-miste-testing cells 2 (settings), 5 (official code), 7 (`ranks_of`), 9 (`qimg`,
+background and test files), 11 (`enc_official`, `joint`, coherence check), 13 (`calib(Q, own)`),
+15 (M-joint, `metrics_from_ranks`), 17 (`rerank_logit` with `query_image`), 19 (`reranked_ranks`).
+
+Files:
+- `encoders.py`: `JointEncoder` (official `Qwen3VLEmbedder` from `encoder.repo_dir`, fp16;
+  `encode_items` = `enc_official`, batches of 8 under `no_grad`; `encode(photos, texts)` = `joint`
+  with the photo resized to 448 px and the query instruction; `encode_photo_only` with
+  `photo_only_text`; `encode_texts_official` for the coherence check). New `encoder` settings:
+  `repo_dir`, `batch_joint: 8`, `photo_only_text: "products like this one"`.
+- `calibration.py`: `channel_stats(..., exclude)` (the photo's product set to −inf before the
+  statistics, as `calib(Q, own)`); `read_photo_background(cfg, catalog)` (photos, texts, own
+  product from the columns in `calibration.photo_text`); `fit_photo_text_calibration`. Query
+  kind `photo_text`, used by `Retriever.scores(Q, kind="photo_text")` (no change needed there).
+- `reranker.py`: `instruction_mixed` and `photo_only_text` settings; `rerank_photo(candidates,
+  photo, text=None, k)` (photo resized to 448 px as `qimg`, mixed instruction, fixed text if no
+  text). The M-RR order (`reranked_ranks`: all 50 candidates by logit) is `rerank_order` with k = 50.
+- `configs/default.yaml`: the new encoder and reranker settings; `calibration.background.photo_text:
+  null` (the generated set, step 6) and `calibration.photo_text` columns. `configs/thesis.yaml`:
+  `bgM_query.csv`, `ref_images`, columns `ref_file`, `testo`, `ref_id`.
+- Tests (`tests/test_photo_queries.py`, fake embedder): joint vectors identical to `enc_official`
+  + `joint` executed from the notebook (batches 8 + 3); photo-only = photo + fixed text;
+  calibration with exclusion identical to `calib`; `Retriever` with the `photo_text` kind; mixed
+  reranking (instruction, fixed text, 448-px photo, order = `reranked_ranks`); background reading.
+  `pytest`: 31 passed.
+- `checks/step_05.ipynb` (GPU, ~10 min): background = the author's `bgM_query.csv` without the 4
+  rows sharing products with test M (495, as in the notebook, whose file had sha `f2687b5a…`);
+  coherence official class vs sentence-transformers; calibration = notebook `calib` and within
+  0.002 of `risultati_testM.json`; M-joint and M-RR (MRR, R@1, R@10, R@50, R at the first place)
+  within 0.5 points; candidates all in `rerank_scores_testM.csv`; 5 queries × 50 logits
+  recomputed; offers `step05_outputs.zip` (joint vectors, calibration). Dry-run with fake models:
+  runs end to end.
+
+Deviations: none in the logic. Finding: the author's `bgM_query.csv` (499 rows) is the file before
+the removal of the 4 rows that share products with test M; the notebook read the 495-row file.
+
+Real-data check: pending.
+
 ## Open questions
 
 - `bgM_query.csv`: the reference is the author's copy (sha256 `c2e2fbd7…`, 499 queries); the
@@ -298,21 +343,21 @@ PASS - same reranked order as with the saved logits: 10/10 queries
 - Thesis documents (pre-registrations, generation task definition) not included for now.
 - Early prototypes not in the zip (`tesi-prima-prova`, `step1_colpali_setup`, …): left out.
 
-## Next step: step 5 — photo queries (M-joint, M-RR, photo-only)
+## Next step: step 6 — `background` (automatic background queries)
 
 References (read before writing):
-- `query-miste-testing`: joint encoding with the official `Qwen3VLEmbedder`
-  (`src/models/qwen3_vl_embedding.py`, `emb_model.process(items)`, 448 px, instruction);
-  M-joint calibration (photo + text background `bgM_query.csv`, excluding the product of the
-  reference photo); M-RR (reranker with `query_text` + `query_image` and the mixed instruction
-  "Given a reference product image and a requested modification, retrieve the product that
-  matches the reference image after applying the modification.");
-- `tesi-sfondo-foto-principali` (the main-photo background and its stats);
-- `query-con-immagini` (test V: photo queries; the photo filter is not part of the system).
+- text set: `test-c` (Gemma 3 12B, 4-bit, two GPUs; prompt "ricordo/bisogno", validators) and
+  `creazione-test-set-v2` (strata, validators, image check), for the generation pattern;
+- photo + text set: `test-set-query-img` (pairs: same category path, title TF-IDF ≥ 0.3 for the
+  background, near-identical main photos excluded with a perceptual hash, each product at most
+  once as A and once as B; Gemma text "Unlike the provided image, the one I want …", 4–20 words,
+  no brand, NONE if no difference, 3 attempts) and `query-sfondo-img-txt` (`bgM_query.csv`);
+  `tesi-sfondo-foto-principali` (main photo of A instead of the secondary one).
 
 Tasks:
-1. `encoders.py`: `JointEncoder` (photo + text, photo only with "products like this one").
-2. `calibration.py`: photo + text kind with exclusion of the reference product.
-3. `reranker.py`: mixed instruction in the YAML; `rerank` with a photo and a text.
-4. Tests (fake models); `checks/step_05.ipynb` (GPU): M-joint and M-RR on test M within 0.5
-   points of `risultati_testM.json`.
+1. `background.py`: stratified sample (~10%, min 150, max 400), text queries from the generator,
+   pairs and photo + text queries with the main photo of A; audience only if configured.
+2. Prompts in `prompts/background/text_query.txt` and `mixed_query.txt`, copied from the notebooks.
+3. Generator interface in the YAML (default Gemma 3 12B 4-bit), with a fake generator for tests.
+4. Tests: pairs identical to the notebook's pair code with the same parameters; prompts; validators.
+5. Check: rebuild the bgM pairs with the thesis parameters and compare with `bgM_query.csv`.
