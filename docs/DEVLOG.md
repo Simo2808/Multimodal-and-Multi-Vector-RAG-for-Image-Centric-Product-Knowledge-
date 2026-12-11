@@ -32,7 +32,7 @@ Read this file at the start of every step; update it before closing a step.
 | 5 | photo queries: M-joint, M-RR, photo-only | done, check passed, merged |
 | 6 | `background` (text set, photo + text set) | done, check passed, merged |
 | 7 | `selection` | done, check passed, merged |
-| 8 | `evaluation` (retrieval) | code done, branch `step-08-evaluation`; waiting for `checks/step_08.ipynb` |
+| 8 | `evaluation` (retrieval) | done, check passed with a documented deviation in (b) |
 | 9 | `generation` + generation judge and metrics | next |
 | 10 | `pipeline`, `cli`, final YAML, end-to-end checks, README draft | todo |
 
@@ -560,7 +560,42 @@ Files:
 Deviations: none in the logic. Names in English: metrics ("mean score", "P@10 (grade>=1)", …),
 outcome labels ("confirmed", "contrary", "not confirmed"), result keys ("diff", "ci_lo", …).
 
-Real-data check: pending.
+Real-data check (`checks/step_08.ipynb`, run by the author on Kaggle, 2026-12-11), without
+`perquery_testC.csv` and `risultati_testC.json` (not available: the check recomputes S0, S1, S3
+with the package and compares with the tables printed by the notebook):
+
+```
+PASS - top-10 of S0 recomputed = run_testC_top10.csv
+PASS - top-10 of S1 recomputed = run_testC_top10.csv
+PASS - top-10 of S3 recomputed = run_testC_top10.csv
+PASS - every pair of the six top-10 has a judgment (missing: 0)
+PASS - means of the six systems = published (max |diff| 0.0005, published values rounded)
+PASS - P1 = published (diff +0.1591, p Holm 0.0005, confirmed)
+PASS - P2 = published (diff +0.1075, p Holm 0.0005, confirmed)
+PASS - P3 = published (diff +0.0516, p Holm 0.0005, confirmed)
+PASS - P4 = published (diff +0.0885, p Holm 0.0005, confirmed)
+PASS - P5 = published (diff +0.1147, p Holm 0.0005, confirmed)
+FAIL - package judge vs saved judgments: same grade 30/30, max |Δ expected score| 0.0662
+```
+
+Part (a), the one behind the published results, passed. Part (b) failed on the criterion fixed in
+advance by Claude (max |Δ expected score| < 0.05). Diagnosis on 60 other random pairs:
+
+```
+same grade: 58 / 60
+Δ expected score: mean -0.0035, std 0.0242, min -0.0716, 25% -0.0108, median 0.0000, 75% 0.0040, max 0.0693
+|Δ exp| > 0.05: 4
+```
+
+Reading: noise without a direction (mean and median about 0), grades equal in 97% of the pairs;
+the likely cause is the library versions (the check installs the latest `transformers` and
+`bitsandbytes`, the thesis judgments were made with earlier ones; 4-bit model, image
+preprocessing). Prompt and product fields are identical (tests). Decision (author): the step is
+closed as passed with this deviation; the published results rest on the saved judgments,
+reproduced exactly in (a). The criterion of (b) in the notebook is now on the distribution (same
+grade ≥ 90%, |mean Δ| and |median Δ| < 0.01), set after this run. Exact reproduction of the
+judge scores would need the library versions of the thesis (unknown: the notebooks installed the
+latest ones) — future work.
 
 ## Future work (decided with the author)
 
@@ -568,6 +603,9 @@ Real-data check: pending.
   points and 3.5 R@10 points against the thesis background (533 queries, 300 of them generic
   queries without a product). Possible improvements: a larger text set, or a share of
   exploratory queries as in set C.
+
+- Pinned library versions (a requirements file for reproduction): re-running the VLM judge with
+  newer `transformers`/`bitsandbytes` gives the same grades but expected scores within about ±0.07.
 
 ## Open questions
 
