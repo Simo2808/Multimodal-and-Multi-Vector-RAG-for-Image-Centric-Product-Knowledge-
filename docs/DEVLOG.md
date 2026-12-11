@@ -160,8 +160,8 @@ Files:
   thesis instruction from `thesis.yaml`, image resizing, save/load/import round trip and a
   mismatch caught. `pytest`: 12 passed.
 - `checks/step_02.ipynb` (GPU): same batches as the notebook (64 texts, 16 images, cos > 0.999),
-  a random sample (60 texts, 20 images, cos > 0.995), the 400 set C queries vs `qemb_testC.npy`
-  (cos > 0.999). Dry-run with the fake model on a simulated input: PASSED (paths and code only).
+  a random sample (60 texts, 20 images, cos > 0.995), the text queries of the first saved pair found
+  (`qemb_testC.npy`, else `qemb_v2.npy`, else `qemb_gen.npy`; cos > 0.999). Dry-run with the fake model on a simulated input: PASSED (paths and code only).
 
 Deviations: none in the logic. Moved to step 5: the joint photo + text encoder
 (`Qwen3VLEmbedder`), together with the photo-only queries.
