@@ -26,7 +26,7 @@ Read this file at the start of every step; update it before closing a step.
 |---|---|---|
 | 0 | Inventory, notebook map, skeleton, this log | done, branch `step-00-skeleton` |
 | 1 | `config`, `catalog`, `channels`, `records` | done, check passed (branch `step-01-records`) |
-| 2 | `encoders`, `index` | code done, branch `step-02-encoders`; waiting for `checks/step_02.ipynb` |
+| 2 | `encoders`, `index` | done, check passed (query encoding verified in the step 3 check) |
 | 3 | `scoring`, `calibration`, `retriever` (S3) | next |
 | 4 | `reranker` (S4, text and mixed instructions) | todo |
 | 5 | photo queries: M-joint, photo-only | todo |
@@ -166,7 +166,22 @@ Files:
 Deviations: none in the logic. Moved to step 5: the joint photo + text encoder
 (`Qwen3VLEmbedder`), together with the photo-only queries.
 
-Real-data check: pending.
+Real-data check (`checks/step_02.ipynb`, run by the author on Kaggle GPU, 2026-12-11): PASSED.
+
+```
+no saved query vectors found: the query check is skipped
+PASS - texts, same batches: n=64  min cos=0.99951  mean=1.00009  (threshold 0.999)
+PASS - images, same batch: n=16  min cos=0.99953  mean=1.00014  (threshold 0.999)
+PASS - texts, random sample: n=60  min cos=0.99954  mean=1.00008  (threshold 0.995)
+PASS - images, random sample: n=20  min cos=0.99960  mean=1.00016  (threshold 0.995)
+```
+
+Notes: not bit-identical even with the same batches (min cos 0.9995): fp16 and newer library
+versions on Kaggle; the saved vectors are fp16-normalized, hence a mean slightly above 1.
+The author has no saved query vectors (`qemb_*.npy`): the query encoding is verified in the
+step 3 check, by reproducing the set C metrics with queries encoded by the package.
+The check notebook now removes any older clone and stale `ragmm` imports before running
+(an old clone from the step 1 check caused an ImportError on the first run).
 
 ## Open questions
 
@@ -196,6 +211,7 @@ Tasks:
    for the check.
 4. Tests: equivalence with `generation-0` cell 11 code on random vectors; missing channels;
    τ → 0 gives the max.
-5. `checks/step_03.ipynb` (CPU): with `emb_v3.npy`, `qemb_v2/gen/testC.npy`, reproduce S3 (and
+5. `checks/step_03.ipynb` (GPU, because no saved query vectors exist): encode with the package the
+   533 background queries and the 400 set C queries, then with `emb_v3.npy` reproduce S3 (and
    S0, S1 if cheap) on set C: R@1, R@10, MRR of the seed for the known-item queries, equal to the
    values printed in `baselne-sistemi-test-c`.
