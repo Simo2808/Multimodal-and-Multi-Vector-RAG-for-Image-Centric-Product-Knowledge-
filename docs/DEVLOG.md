@@ -25,7 +25,7 @@ Read this file at the start of every step; update it before closing a step.
 | Step | Content | Status |
 |---|---|---|
 | 0 | Inventory, notebook map, skeleton, this log | done, branch `step-00-skeleton` |
-| 1 | `config`, `catalog`, `channels`, `records` | code done, branch `step-01-records`; waiting for `checks/step_01.ipynb` |
+| 1 | `config`, `catalog`, `channels`, `records` | done, check passed (branch `step-01-records`) |
 | 2 | `encoders`, `index` | next |
 | 3 | `scoring`, `calibration`, `retriever` (S3) | todo |
 | 4 | `reranker` (S4, text and mixed instructions) | todo |
@@ -119,7 +119,16 @@ Deviations (no effect on the thesis catalog):
 - Clarification of the 100-word rule: blocks apply to the channels with `max_blocks` (description,
   features, details), as in the notebook; title and category stay one record.
 
-Real-data check: pending.
+Real-data check (`checks/step_01.ipynb`, run by the author on Kaggle, 2026-12-11): PASSED.
+
+```
+2483 products, 16220 records {'image': 2483, 'title': 2483, 'category': 2483, 'desc': 3223, 'feat': 3065, 'det': 2483}
+PASS - catalog sha256 as in data/README.md
+PASS - same number of records as emb_v3
+PASS - rec_prod equal to rec_prod_v3
+PASS - rec_type equal to rec_type_v3
+PASS - texts equal to the notebook code
+```
 
 ## Open questions
 
