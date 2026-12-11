@@ -3,6 +3,9 @@
 # the saved answers. Run after part_a.py, from checks/step_09.ipynb (`%run -i`).
 from ragmm.generation.generators import GemmaGenerator
 from ragmm.generation.prompt import build_content
+from ragmm.catalog import catalog_from_config
+
+cat = catalog_from_config(cfg)
 
 pick = list(G.loc[G["query_id"].map(subset_of) == "C", "query_id"][:3]) + \
        list(G.loc[G["query_id"].map(subset_of) == "out of catalog", "query_id"][:2])

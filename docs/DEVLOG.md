@@ -646,13 +646,17 @@ Files:
 - `checks/step_09.ipynb` with the launcher pattern: the notebook clones the branch and runs
   `checks/step_09/part_a.py` and `part_b.py` from the repository (`%run -i`), so a fix needs only a
   re-run. (a) CPU, no API: prompt sha, pilot contexts = contexts rebuilt from candidates + logits
-  and the OOC file, format checks, expected outcome, extraction and verification from the caches,
-  metric table = published pilot (F1 macro 0.729 / C 0.778 / OOC 0.400; faithfulness 0.888 / 0.893
-  / 0.867; contradiction rate 0.038 / 0.031 / 0.067; clean answers 0.667; 161 claims with a
-  verdict, NOT_ENOUGH_INFO share 0.074534, 18 general claims, 15 answers with claims). (b) GPU:
-  Gemma re-answers 5 pilot queries (3 C, 2 OOC): same outcome and same cited products in ≥ 4/5,
-  identical texts reported only (criterion set by Claude before the run). Dry run of (a) on fake
-  files (`RAGMM_CHECK_ROOT`, catalog sha off): runs end to end, cache hits 9/9 and 8/8.
+  and the OOC file, format checks, expected outcome, decision F1 macro = published pilot (0.729 /
+  C 0.778 / OOC 0.400). (b) GPU: Gemma re-answers 5 pilot queries (3 C, 2 OOC): same outcome and
+  same cited products in ≥ 4/5, identical texts reported only (criterion set by Claude before the
+  run). Dry run of (a) on fake files (`RAGMM_CHECK_ROOT`, catalog sha off): runs end to end.
+- Limit of the check: the judge caches (`cache_estrazione.jsonl`, `cache_verifica.jsonl`) and the
+  generation-eval outputs (`affermazioni.csv`, `fedelta_per_risposta.csv`, …) are not available
+  to the author, so faithfulness, contradiction rate, clean answers and the claim counts of the
+  pilot are not re-checked on real data. Their code (keys, requests, parsing of the answers,
+  extraction and verification loops, metrics) is tested against gen_lib and the cells of
+  generation-eval on synthetic data. An API re-run of the judge (not deterministic, approximate
+  comparison only) was excluded by the author; it can be done with the final generation run.
 
 Deviations: none in the logic. Names in English (parse keys, columns, metric names: `decision_f1_macro`,
 `faithfulness`, `contradiction_rate`, `clean_answers`; subsets "all", "C", "out of catalog";
