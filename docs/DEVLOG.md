@@ -30,8 +30,8 @@ Read this file at the start of every step; update it before closing a step.
 | 3 | `scoring`, `calibration`, `retriever` (S3) | done, check passed |
 | 4 | `reranker` (S4, text queries) | done, check passed |
 | 5 | photo queries: M-joint, M-RR, photo-only | done, check passed |
-| 6 | `background` (text set, photo + text set) | next |
-| 7 | `selection` | todo |
+| 6 | `background` (text set, photo + text set) | code done, branch `step-06-background`; waiting for `checks/step_06.ipynb` |
+| 7 | `selection` | next |
 | 8 | `evaluation` | todo |
 | 9 | `generation` | todo |
 | 10 | `pipeline`, `cli`, final YAML, end-to-end checks, README draft | todo |
@@ -350,6 +350,65 @@ PASS - logits vs saved: 250 pairs, max |diff| 0.0000, mean 0.0000 (threshold 0.0
 PASS - same reranked order as with the saved logits: 5/5 queries
 ```
 
+## Step 6 — `background` (automatic background queries)
+
+Decisions taken with the author at the start of the step: text set in the known-item style of set
+C only (half recall, half need; no exploratory queries); both sets of the same size (10% of the
+catalog, min 150, max 400: 248 on our catalog); the thesis prompts as defaults, replaced by other
+files for another domain; photo + text pairs built **only from main photos** (the query photo is
+the main photo of A; secondary photos are not used anywhere); verification in three parts (below).
+
+References: test-c cells 7 (`quota`, known-item profiles, implicit cues), 9 (Gemma 4-bit, fp32
+compute, `generate`), 11 (prompts, forms, `audience_txt`), 13 (`check`, `clean_line`,
+`content_of`, `gen_one`), 17 (checkpointed `run_phase`); query-sfondo-img-txt cells 2 (settings),
+9 (`phash`), 11 (candidate pairs), 13 (ordered extraction), 15 (placeholders, `TARGET`), 17
+(`brand_words`, `clean_completion`, `check`, `content_of`, generation loop and seeds), 19, 21.
+
+Files:
+- `prompts/background/`: `text_recall.txt`, `text_need.txt`, `style_examples.txt` (verbatim from
+  test-c), `photo_text_pair.txt` (verbatim from query-sfondo-img-txt, with `(for {aud_r})` turned into
+  an optional field `{for_aud_r}` that gives exactly the original text when the audience is set).
+  Listed under `prompts` in `configs/default.yaml`.
+- `background.py`: settings (`DEFAULTS`, merged with `background` in the YAML); `quota`;
+  `stratum` (group field, or first category level); `excluded_ids`; `sample_size`;
+  `stratified_sample` (proportional, largest remainder, ids sorted, `rng.choice` per stratum);
+  text set: `text_profiles`, `audience_txt`, `clean_line`, `check_text`, `text_content`,
+  `gen_one_text`, `generate_text_set` (checkpoint `text_checkpoint.jsonl`, output `text.csv`);
+  photo + text set: `phash`, `main_hashes`, `candidate_pairs`, `order_pairs`,
+  `placeholder_products`, `group_targets`, `brand_words`, `clean_completion`, `check_completion`,
+  `pair_content` (main photo of A, main photo of B, prompt), `generate_photo_text_set` (checkpoint
+  `photo_text_checkpoint.csv`, output `photo_text.csv` with columns query_id, group, ref_id, image
+  = main photo file of A, seed_id, text, sim, audience_diff); `GemmaGenerator`; `build_background`
+  (both sets + `background_log.json` with settings and prompt hashes) in
+  `artifacts/<catalog>/background/`.
+- `calibration.py`: when `calibration.background.<kind>` is null, the generated files are read
+  (photos from the catalog images folder).
+- `configs/default.yaml`: `prompts`, `background` (sample, exclude, generator, pair parameters).
+  `configs/thesis.yaml`: `audience` and `group` fields mapped; exclusion of the products of set C
+  and test M; the two placeholder ids of the thesis.
+- `pyproject.toml`: `scipy` (perceptual hash).
+- Tests (`tests/test_background.py`): prompts verbatim (and form texts, lengths, audience
+  sentences); `quota`, `check` (test C), `clean_line`, `clean_completion`, `brand_words`, `check`
+  (pairs), candidate and ordered pairs (with every product allowed as A), `TARGET`: all identical
+  to the notebook code executed from the notebooks; sample; full run with a fake generator (modes,
+  retries, main photo of A, calibration reading the generated files, resume without new calls);
+  prompts without audience. `pytest`: 40 passed.
+- `checks/step_06.ipynb` (two T4, `HF_TOKEN`, ~1–1.5 h): (1) every pair of `bgM_query.csv` among
+  the package's candidate pairs; (2) generation of both sets with a quality report and
+  `background.zip` for download (and resume); (3) calibration with the generated sets, μ/σ next to
+  the thesis ones, S3 on set C and M-joint on test M next to the published values (sanity threshold
+  |Δ MRR| ≤ 3 points, chosen by Claude). Dry-run with fake models: runs end to end.
+
+Deviations (changes required by the new design, not by the notebook logic):
+- no secondary photos: the condition "A has a valid secondary photo" is dropped and the query photo
+  is the main photo of A; for the same reason a placeholder photo is excluded also as A (the
+  notebook excluded it only as B);
+- the text set is drawn from a proportional stratified sample instead of 50 products per group;
+- without a configured audience, no audience sentence ("Do not say who it is for.") and no
+  gender-word checks; placeholder ids not in the catalog are ignored.
+
+Real-data check: pending.
+
 ## Open questions
 
 - `bgM_query.csv`: resolved — `data/README.md` lists the 495-row file of the author's Kaggle
@@ -360,21 +419,16 @@ PASS - same reranked order as with the saved logits: 5/5 queries
 - Thesis documents (pre-registrations, generation task definition) not included for now.
 - Early prototypes not in the zip (`tesi-prima-prova`, `step1_colpali_setup`, …): left out.
 
-## Next step: step 6 — `background` (automatic background queries)
+## Next step: step 7 — `selection` (automatic channel selection)
 
-References (read before writing):
-- text set: `test-c` (Gemma 3 12B, 4-bit, two GPUs; prompt "ricordo/bisogno", validators) and
-  `creazione-test-set-v2` (strata, validators, image check), for the generation pattern;
-- photo + text set: `test-set-query-img` (pairs: same category path, title TF-IDF ≥ 0.3 for the
-  background, near-identical main photos excluded with a perceptual hash, each product at most
-  once as A and once as B; Gemma text "Unlike the provided image, the one I want …", 4–20 words,
-  no brand, NONE if no difference, 3 attempts) and `query-sfondo-img-txt` (`bgM_query.csv`);
-  `tesi-sfondo-foto-principali` (main photo of A instead of the secondary one).
+References (read before writing): `ablation-tipi` (full run and one channel removed at a time),
+`bootstrap-test` (per-query metrics, paired bootstrap), `test-analisi-di-non-inferiorita`.
 
-Tasks:
-1. `background.py`: stratified sample (~10%, min 150, max 400), text queries from the generator,
-   pairs and photo + text queries with the main photo of A; audience only if configured.
-2. Prompts in `prompts/background/text_query.txt` and `mixed_query.txt`, copied from the notebooks.
-3. Generator interface in the YAML (default Gemma 3 12B 4-bit), with a fake generator for tests.
-4. Tests: pairs identical to the notebook's pair code with the same parameters; prompts; validators.
-5. Check: rebuild the bgM pairs with the thesis parameters and compare with `bgM_query.csv`.
+Design agreed: candidate channels with coverage ≥ 0.5 (share of products with at least one record
+of the channel); backward elimination on the MRR of the generated text queries (source product as
+pseudo-gold), with paired bootstrap: a channel is removed when removing it does not worsen MRR
+significantly; selected channels used for every query kind. Calibration with the same text set.
+
+Tasks: `selection.py` (coverage, elimination loop, report `selection.json` + `ablation.csv`);
+tests on synthetic data; check: run on our catalog with the step 6 text set, compare the chosen
+channels with the thesis ones (image, title, desc) and, if different, compare both on set C.
