@@ -550,6 +550,9 @@ Files:
   means (= `risultati_testC.json`), P1–P5 (= published table); `perquery_testC.csv` is optional
   (the author does not have it): without it the seed ranks of S0, S1, S3 are recomputed with the
   package from the vectors (step 3 code) and their top-10 checked against `run_testC_top10.csv`;
+  `risultati_testC.json` is optional too (the author does not have it): without it the reference
+  is the tables printed by the notebook (cells 37 and 39), compared within their rounding
+  (means ±0.0005, P1–P5 ±0.00005, counts and outcome exact);
   (b) GPU, the package judge re-judges
   30 random pairs (same grade ≥ 28/30, max |Δ expected score| < 0.05). Dry-run of (a) on synthetic
   files built with the notebook code: all PASS.
