@@ -72,9 +72,20 @@ def evaluate_retrieval(pipe, df: pd.DataFrame, texts=None, photos=None, seed_col
             from tqdm.auto import tqdm
             it = tqdm(it, desc="S4")
         lists["S4"] = []
+        ckpt = Path(out_dir) / "s4_orders.jsonl" if out_dir else None      # resumes an interrupted S4 run
+        done = {}
+        if ckpt is not None and ckpt.exists():
+            done = {e["query_id"]: e["order"] for e in map(json.loads, ckpt.read_text(encoding="utf-8").splitlines()) if e}
         for i in it:
-            order, _ = pipe.rerank(lists["S3"][i][:k], None if texts is None else texts[i], None if photos is None else photos[i])
-            lists["S4"].append(order + lists["S3"][i][k:])
+            q = str(df[id_column].iloc[i])
+            if q in done and done[q][:k] and sorted(done[q]) == sorted(lists["S3"][i][:k]):
+                order = done[q]
+            else:
+                order, _ = pipe.rerank(lists["S3"][i][:k], None if texts is None else texts[i], None if photos is None else photos[i])
+                if ckpt is not None:
+                    with open(ckpt, "a", encoding="utf-8") as f:
+                        f.write(json.dumps({"query_id": q, "order": [int(x) for x in order]}) + "\n")
+            lists["S4"].append(list(order) + lists["S3"][i][k:])
     has = gold >= 0
     ranks = {s: _rank_in(L, gold) for s, L in lists.items()}
     per_q = pd.DataFrame({id_column: df[id_column]})
@@ -129,7 +140,6 @@ def generate_answers(pipe, df: pd.DataFrame, texts, path, generator: str | None 
     """Answers of the generator on the S4 context of each text query; resumes `path`."""
     from ..generation.generators import read_generations, run_generation
     g = pipe.cfg.section("generation")
-    name, gen = pipe.generator(generator)
     qids = list(df[id_column])
     queries = dict(zip(qids, texts))
     done = set(read_generations(path)["query_id"]) if Path(path).exists() else set()
@@ -144,6 +154,8 @@ def generate_answers(pipe, df: pd.DataFrame, texts, path, generator: str | None 
     if done:
         prev = read_generations(path)
         contexts |= dict(zip(prev["query_id"], prev["context"].str.split()))
+    pipe.release("encoder", "joint", "reranker")             # GPU memory for the generator
+    name, gen = pipe.generator(generator)
     return run_generation(gen, name, g["generators"][name], pipe.cfg.prompt("generation").text, g.get("prompt_version", ""),
                           pipe.catalog, contexts, queries, qids, path, sample, progress, words=g.get("card_words"))
 

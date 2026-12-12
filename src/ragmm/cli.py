@@ -128,7 +128,7 @@ def main(argv=None, **models) -> int:
             out = pipe.search(a.text, a.image, a.k, rerank=not a.no_rerank)
             print(out.to_json(orient="records", indent=1) if a.json else out.to_string(index=False))
         else:
-            out = pipe.answer(a.text, a.image, a.generator)
+            out = pipe.answer(a.text, a.image, a.generator, free_retrieval_models=True)
             print(json.dumps(out, indent=1, default=str) if a.json else
                   f"{out['answer']}\n\n[outcome: {out['outcome']} | context: {', '.join(out['context'])}]")
         return 0

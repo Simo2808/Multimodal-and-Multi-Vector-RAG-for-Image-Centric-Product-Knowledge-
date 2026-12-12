@@ -131,6 +131,12 @@ def test_end_to_end(setup, capsys):
     assert set(s["seed"]) == {"S3", "S4"} and set(s["seed"]["S3"]) == {"R@1", "R@10", "R@50", "nDCG@5", "MRR"}
     assert s["with_seed"] == 5 and len(s["comparisons"]) == 5 and set(s["judge"]) == {"S3", "S4"}
     assert (tmp / "ev" / "judgments.csv").exists() and len(pd.read_csv(tmp / "ev" / "top10.csv")) == 5 * 10 * 2
+    n_logits = []
+    rk = models["reranker"]; f = rk._logit_fn
+    rk._logit_fn = lambda *a, **kw: n_logits.append(1) or f(*a, **kw)
+    cli.main(["--config", str(path), "evaluate-retrieval", "--queries", str(tmp / "q.csv"), "--out", str(tmp / "ev")], **models)
+    assert json.loads((tmp / "ev" / "summary.json").read_text())["seed"] == s["seed"] and len((tmp / "ev" / "s4_orders.jsonl").read_text().splitlines()) == 5
+    assert not n_logits                                                        # S4 resumed from s4_orders.jsonl
     pq = pd.read_csv(tmp / "ev" / "per_query.csv")
     exact = pipe.retriever.seed_ranks(pipe.encode(list(q["query"]))[0], np.arange(5))
     assert np.array_equal(pq["rank_S3"].to_numpy(), np.where(exact <= 100, exact, np.inf))   # first-100 ranks = exact ranks

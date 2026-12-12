@@ -34,8 +34,8 @@ Read this file at the start of every step; update it before closing a step.
 | 7 | `selection` | done, check passed, merged |
 | 8 | `evaluation` (retrieval) | done, check passed with a documented deviation in (b) |
 | 9 | `generation` + generation judge and metrics | done, check PASSED, merged |
-| 10 | scalability: IVF per channel (selective search), search / calibration / index by blocks | done, check PASSED (branch `step-10-scalability`) |
-| 11 | `pipeline`, `cli`, final YAML, end-to-end checks, README draft | todo |
+| 10 | scalability: IVF per channel (selective search), search / calibration / index by blocks | done, check PASSED, merged |
+| 11 | `pipeline`, `cli`, final YAML, end-to-end checks, README draft | 11a-11e done, real-data check pending; README (11f) to write with the author (branch `step-11-pipeline`) |
 
 ## Decisions (from the design discussion)
 
@@ -776,6 +776,72 @@ to handle in step 11: channel selection (`selection.py`) and the evaluation of t
 on query × product matrices; fine for a few hundred queries on catalogs of up to some 100 000
 products.
 
+## Step 11 — pipeline, command line, final YAML, end-to-end checks
+
+Decisions taken with the author: sub-steps 11a-11f; a build stage is skipped when its outputs
+exist and were made with the same configuration (`--force` redoes it); background files given in
+the YAML are used, otherwise the sets are generated; `import-index` for existing vectors; both
+evaluations from the command line (retrieval with the optional VLM judge; generation with the
+Claude judge); the end-to-end check regenerates the 5 pilot answers of step 9.
+
+**11a — the remaining full matrices of step 10.**
+- `selection.py`: `channel_blocks`, `ranks_by_blocks` (pass 1: the gold products' calibrated
+  channel scores; pass 2 per elimination round: every variant of the round fused per block, products
+  above the gold counted, ties by catalog order), `select_channels(block_products=)`;
+  `backward_elimination` takes an optional `values` function (all the variants of a round at once);
+  with the default the computation is the old one. `run_selection` passes `retrieval.block_products`.
+- `retriever.py`: `seed_ranks` (exhaustive full matrix as before, or two passes by blocks).
+- Tests: ranks by blocks = `seed_ranks` of the full fused scores on 4 channel sets; the selection by
+  blocks = the full one (same channels, same rounds, deltas and intervals); retriever seed ranks by
+  blocks = full.
+
+**11b-11c — `pipeline.py`, `evaluation/runs.py`, `cli.py`.**
+- `Builder`: stages `index` (`build_index_blocks`), `background` (only the kinds without files,
+  plus the text set with `fusion.channels: auto`), `selection` (only with `auto`), `calibration`
+  (`calibration.kinds`, default text and photo_text; text encoder freed before the joint one), `ivf`
+  (only when `retrieval.preselect` uses it); `import_index` (checks rec_prod / rec_type against the
+  records of the configuration). `manifest.json` records per stage a hash of its configuration
+  sections, of the catalog file and of the earlier stages; an up-to-date stage is skipped.
+- `RetrievalPipeline.from_config`: index (memory map with `index.mmap`), calibration, IVF; `encode`,
+  `candidates` (S3), `rerank` (S4; photo queries with the mixed instruction), `search` (text, photo,
+  or both: rank, product, title, S3 score, logit), `answer` (S4 context of `generation.context_size`
+  products, generator from `generation.generators`, `generation.default_generator`); models loaded
+  on first use, `release()`.
+- `evaluation/runs.py`: `evaluate_retrieval` (S3 and S4 seed metrics from the rank in the first 100,
+  which gives the same R@k and MRR@100 as the full ranking with no full matrix; S4 resumable
+  through `s4_orders.jsonl`; "reference first %" with a reference column; S4 − S3 paired
+  comparisons with Holm; VLM judge on the union of the top 10 and the judge metrics),
+  `generate_answers` (S4 contexts, then the encoders and the reranker are freed and the generator
+  runs with `run_generation`, resumable), `evaluate_generation` (format, expected outcome from
+  judgment files or from the VLM judge on the context products, Claude judge, metric table,
+  comparisons between generators).
+- `cli.py` (`ragmm`): `build`, `build-index`, `import-index`, `background`, `select`, `calibrate`,
+  `build-ivf`, `search`, `answer`, `generate`, `evaluate-retrieval`, `evaluate-generation`;
+  `--config`, `--set section.key=value`; models injectable in `main` (tests).
+
+**11d — final YAML and the end-to-end test.**
+- `configs/default.yaml` made generic: catalog `my_catalog`, `data/catalog.jsonl`, `data/images`,
+  no sha256 (the thesis catalog, its path and sha256 moved to `thesis.yaml`); `calibration.kinds`;
+  `generation.default_generator: gemma-12b`; the unused `queries: {}` removed; header updated.
+- `tests/test_pipeline.py` (stand-in models: encoder, joint encoder, background generator,
+  reranker, generator, VLM judge, Claude client) through `cli.main`: build of every stage on the
+  synthetic catalog with the default configuration (generated background, automatic selection,
+  calibration of both kinds, index by blocks of 4 products, search by blocks of 5), second build
+  all skipped, a selection setting change redoes selection and calibration only; search (text,
+  photo, photo + text, without reranking), answer; batch answers (resumed), retrieval evaluation
+  with the judge (first-100 ranks = exact ranks; S4 resumed without reranker calls), generation
+  evaluation with the judge of the contexts; import of an index in another artifacts folder,
+  background and selection not needed, IVF built and used. `pytest`: 73 passed.
+
+**11e — `checks/step_11.ipynb` (GPU T4 x2, ~2-3 h, resumable).** The thesis catalog with
+`thesis.yaml` through `ragmm` commands: `import-index` (emb_v3), `build` (calibration on the 533
+text and 495 photo + text background queries), `evaluate-retrieval` on the test C known-item queries
+and on test M, `generate` of the 5 pilot answers. Criteria set before the run: published values
+within 0.5 points (set C S3 R@1 40.5, R@10 83.5, MRR 54.07; S4 R@1 52.5, MRR 65.54; test M M-joint
+and M-RR R@1/R@10/R@50/MRR and reference first, from `risultati_testM.json`); photo + text
+calibration within 0.002 of `risultati_testM.json`; pilot answers: same contexts 5/5, same outcome
+and cited products in at least 4/5 (identical text reported).
+
 ## Future work (decided with the author)
 
 - Text background: with the generated set (248 known-item queries) S3 on set C loses 1.7 MRR
@@ -796,19 +862,9 @@ products.
 - Thesis documents (pre-registrations, generation task definition) not included for now.
 - Early prototypes not in the zip (`tesi-prima-prova`, `step1_colpali_setup`, …): left out.
 
-## Next step: step 11 — `pipeline`, `cli`, final YAML, end-to-end checks, README
+## Next step: finish step 11
 
-
-
-Tasks (to be agreed with the author at the start of the step):
-- `pipeline.py`: one object from config to answer — catalog, records, encoders, index,
-  calibration (with the background sets), channel selection (`auto` or fixed), retriever S3,
-  reranker S4, photo and mixed queries, generation with the configured generator; judge and
-  metrics as an evaluation entry point. Index built with `build_index_blocks`, IVF trained or
-  loaded next to the index when `retrieval.preselect` needs it; calibration with `block_products`.
-- Selection and evaluation by blocks (see the remaining full matrices of step 10).
-- `cli.py`: commands for the stages (index, background, select, retrieve, rerank, generate,
-  evaluate), each reading the YAML and writing to `artifacts/`.
-- Final YAML: `configs/default.yaml` (generic) and `configs/thesis.yaml` (reproduction) reviewed.
-- End-to-end checks: a fake end-to-end test on the synthetic catalog; a real-data run on Kaggle.
-- README draft, written together with the author.
+- Record the output of `checks/step_11.ipynb` above (and any deviation).
+- 11f: README draft, written with the author (what the system does, install, data, the commands
+  of a run on a new catalog, reproducing the thesis, large catalogs, results and their notebooks,
+  license).

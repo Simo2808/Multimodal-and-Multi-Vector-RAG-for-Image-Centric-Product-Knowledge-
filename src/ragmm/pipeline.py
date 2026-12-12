@@ -225,6 +225,8 @@ class Builder:
             qs = read_background(self.cfg, "text")
             kinds["text"] = fit_text_calibration(self.encoder, emb, rp, rt, n, ch, qs, block_products=block).kinds["text"]
             meta["n_background_text"] = len(qs)
+            self._encoder = None                                   # free the GPU before the joint encoder
+            _release()
         if "photo_text" in calibration_kinds(self.cfg):
             photos, texts, own = read_photo_background(self.cfg, self.catalog)
             kinds["photo_text"] = fit_photo_text_calibration(self.joint, emb, rp, rt, n, ch, photos, texts, own, block_products=block)
@@ -359,8 +361,9 @@ class RetrievalPipeline:
         return pd.DataFrame(rows)
 
     # ---- answers
-    def answer(self, text: str, photo=None, generator: str | None = None) -> dict:
-        """Search (S4) and the generator's answer on the first `generation.context_size` products."""
+    def answer(self, text: str, photo=None, generator: str | None = None, free_retrieval_models: bool = False) -> dict:
+        """Search (S4) and the generator's answer on the first `generation.context_size` products.
+        `free_retrieval_models`: release the encoders and the reranker before loading the generator."""
         from .generation.parse import parse
         from .generation.prompt import build_content
         g = self.cfg.section("generation")
@@ -369,6 +372,8 @@ class RetrievalPipeline:
         if photo is not None:
             from .encoders import load_image
             ref = load_image(photo, 896) if isinstance(photo, (str, Path)) else photo
+        if free_retrieval_models:
+            self.release("encoder", "joint", "reranker")
         name, gen = self.generator(generator)
         content = build_content(self.cfg.prompt("generation").text, self.catalog, list(top["product_id"]),
                                 text or self.cfg.section("reranker").get("photo_only_text", "products like this one"),
