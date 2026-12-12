@@ -210,3 +210,44 @@ def test_config():
     assert r["preselect"]["kmeans"] == {"seed": 20261111, "n_init": 10, "train_per_cluster": 256, "max_train": 200000}
     assert cfg.section("index") == {"dtype": "float32", "mmap": False, "block_products": 20000}
     assert load_config(ROOT / "configs" / "thesis.yaml").section("retrieval")["preselect"]["kind"] == "auto"
+
+
+# ---- step 11a: channel selection and seed ranks by blocks
+
+def test_selection_by_blocks_equals_full(synth):
+    from ragmm.selection import channel_blocks, ranks_by_blocks, select_channels
+    from ragmm.evaluation.metrics import seed_ranks
+    from ragmm.retriever import calibrated_channels, lse_fuse
+    s = synth
+    rng = np.random.default_rng(5)
+    gold = rng.integers(0, s["P"], len(s["QE"]))
+    Q = unit(s["emb"][np.searchsorted(s["rec_prod"], gold)] + 0.7 * rng.normal(size=(len(gold), s["emb"].shape[1])))
+    ch = ["image", "title", "category", "desc", "feat"]
+    stats = channel_stats(s["BG"] @ s["emb"].T, s["rec_prod"], s["rec_type"], ch, s["P"])
+    X = calibrated_channels(Q @ s["emb"].T, stats, s["rec_prod"], s["rec_type"], ch, s["P"])
+    sets = [ch, ["image", "title", "desc"], ["desc"], ["title", "feat"]]
+    blocks = lambda: channel_blocks(Q, s["emb"], s["rec_prod"], s["rec_type"], stats, ch, s["P"], 37)
+    got = ranks_by_blocks(blocks, gold, sets, ch)
+    for cs, r in zip(sets, got):
+        with np.errstate(all="ignore"):
+            ref = seed_ranks(lse_fuse(X[[ch.index(c) for c in cs]]), gold)
+        assert np.array_equal(r, ref), cs
+    st = {"bootstrap": 500, "margin": 1.0}
+    a = select_channels(s["emb"], s["rec_prod"], s["rec_type"], s["P"], Q, gold, ch, st, stats=stats)
+    b = select_channels(s["emb"], s["rec_prod"], s["rec_type"], s["P"], Q, gold, ch, st, stats=stats, block_products=41)
+    assert a["selected"] == b["selected"] and np.isclose(a["value_all"], b["value_all"]) and np.isclose(a["value_selected"], b["value_selected"])
+    assert len(a["rounds"]) == len(b["rounds"])
+    for x, y in zip(a["rounds"], b["rounds"]):
+        assert x["channel"] == y["channel"] and x["removed"] == y["removed"]
+        assert np.allclose([x["delta"], x["ci_lo"], x["ci_hi"]], [y["delta"], y["ci_lo"], y["ci_hi"]])
+
+
+def test_retriever_seed_ranks_by_blocks(synth):
+    from ragmm.evaluation.metrics import seed_ranks
+    s = synth
+    r = retriever_for(s)
+    gold = np.random.default_rng(2).integers(0, s["P"], len(s["QE"]))
+    gold[:3] = -1
+    full = r.seed_ranks(s["QE"], gold)
+    assert np.isinf(full[:3]).all() and np.array_equal(full[3:], seed_ranks(r.scores(s["QE"][3:]), gold[3:]))
+    assert np.array_equal(r.seed_ranks(s["QE"], gold, block=29), full)
