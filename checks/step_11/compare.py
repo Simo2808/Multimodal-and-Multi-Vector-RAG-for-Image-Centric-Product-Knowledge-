@@ -1,10 +1,11 @@
 # Step 11 check, comparison with the published results (tolerance 0.5 points, as steps 3-5).
-import json, os
+import json, os, sys
 from pathlib import Path
 import numpy as np, pandas as pd
 
 KAGGLE = Path(os.environ.get("RAGMM_CHECK_ROOT", "/kaggle"))
 WORK, INPUT = KAGGLE / "working", KAGGLE / "input"
+sys.path.insert(0, str(WORK / "ragmm_repo/src"))     # the editable install is not seen by the running kernel
 find = lambda name: next(INPUT.rglob(name))
 TOL = 0.5
 res = []
