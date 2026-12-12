@@ -39,6 +39,42 @@ def channel_stats(S_bg: np.ndarray, rec_prod: np.ndarray, rec_type: np.ndarray,
     return stats
 
 
+def channel_stats_blocks(Q: np.ndarray, emb, rec_prod: np.ndarray, rec_type: np.ndarray,
+                         channels: Sequence[str], n_products: int, exclude: np.ndarray | None = None,
+                         block_products: int = 20_000) -> dict[str, tuple[float, float]]:
+    """Same statistics as `channel_stats(Q @ emb.T, ...)` without the full similarity matrix: the
+    products are taken in blocks (a product is never split), and per channel the count, the sum and
+    the sum of squares of the finite scores are accumulated in float64; then mean = sum / n and
+    std = sqrt(sum of squares / n - mean²). Equal to `channel_stats` up to float rounding (about 1e-7: the notebooks sum in float32).
+    """
+    starts = np.searchsorted(rec_prod, np.arange(n_products + 1))
+    acc = {t: [0, 0.0, 0.0] for t in channels}
+    for p0 in range(0, n_products, block_products):
+        p1 = min(p0 + block_products, n_products)
+        r0, r1 = starts[p0], starts[p1]
+        S = Q @ np.asarray(emb[r0:r1], dtype=np.float32).T
+        for t in channels:
+            g = product_scores(S, rec_prod[r0:r1] - p0, rec_type[r0:r1], [t], p1 - p0)
+            if exclude is not None:
+                rows = np.where((exclude >= p0) & (exclude < p1))[0]
+                g[rows, exclude[rows] - p0] = -np.inf
+            g = g[np.isfinite(g)].astype(np.float64)
+            acc[t][0] += g.size; acc[t][1] += g.sum(); acc[t][2] += (g * g).sum()
+    out = {}
+    for t, (n, s1, s2) in acc.items():
+        mu = s1 / n
+        out[t] = (float(mu), float(np.sqrt(max(s2 / n - mu * mu, 0.0))))
+    return out
+
+
+def _stats(Q, emb, rec_prod, rec_type, channels, n_products, exclude=None, block_products=None):
+    """`channel_stats` on the full matrix (as the notebooks) or, above `block_products`
+    products, `channel_stats_blocks`."""
+    if block_products and n_products > block_products:
+        return channel_stats_blocks(Q, emb, rec_prod, rec_type, channels, n_products, exclude, block_products)
+    return channel_stats(Q @ emb.T, rec_prod, rec_type, channels, n_products, exclude)
+
+
 @dataclass
 class Calibration:
     kinds: dict[str, dict[str, tuple[float, float]]] = field(default_factory=dict)
@@ -66,13 +102,13 @@ class Calibration:
 
 def fit_text_calibration(encoder, emb: np.ndarray, rec_prod: np.ndarray, rec_type: np.ndarray,
                          n_products: int, channels: Sequence[str], queries: Sequence[str],
-                         meta: dict | None = None) -> Calibration:
+                         meta: dict | None = None, block_products: int | None = None) -> Calibration:
     """Encode the background text queries and compute the per-channel statistics.
 
     Source: baselne-sistemi-test-c, cells 13 and 19 (`BG = np.vstack([qemb_v2, qemb_gen]) @ emb.T`).
     """
     Q = encoder.encode_queries(list(queries))
-    stats = channel_stats(Q @ emb.T, rec_prod, rec_type, channels, n_products)
+    stats = _stats(Q, emb, rec_prod, rec_type, channels, n_products, None, block_products)
     return Calibration({"text": stats}, {**(meta or {}), "n_background_text": len(queries)})
 
 
@@ -114,10 +150,10 @@ def read_photo_background(cfg, catalog) -> tuple[list[Path], list[str], np.ndarr
 
 
 def fit_photo_text_calibration(joint_encoder, emb, rec_prod, rec_type, n_products, channels,
-                               photos, texts, own, meta: dict | None = None) -> dict:
+                               photos, texts, own, meta: dict | None = None, block_products: int | None = None) -> dict:
     """Statistics of the `photo_text` kind: joint vectors of the background, own product left out.
 
     Source: query-miste-testing, cells 11 (`joint`) and 13 (`calib(QJ_BG, BG["r"].values)`).
     """
     Q = joint_encoder.encode(photos, texts)
-    return channel_stats(Q @ emb.T, rec_prod, rec_type, channels, n_products, np.asarray(own))
+    return _stats(Q, emb, rec_prod, rec_type, channels, n_products, np.asarray(own), block_products)

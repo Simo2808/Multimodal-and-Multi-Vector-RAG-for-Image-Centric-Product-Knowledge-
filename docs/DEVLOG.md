@@ -33,8 +33,9 @@ Read this file at the start of every step; update it before closing a step.
 | 6 | `background` (text set, photo + text set) | done, check passed, merged |
 | 7 | `selection` | done, check passed, merged |
 | 8 | `evaluation` (retrieval) | done, check passed with a documented deviation in (b) |
-| 9 | `generation` + generation judge and metrics | done, check PASSED (branch `step-09-generation`) |
-| 10 | `pipeline`, `cli`, final YAML, end-to-end checks, README draft | todo |
+| 9 | `generation` + generation judge and metrics | done, check PASSED, merged |
+| 10 | scalability: IVF per channel (selective search), search / calibration / index by blocks | done, real-data check pending (branch `step-10-scalability`) |
+| 11 | `pipeline`, `cli`, final YAML, end-to-end checks, README draft | todo |
 
 ## Decisions (from the design discussion)
 
@@ -53,7 +54,10 @@ Read this file at the start of every step; update it before closing a step.
   with the source product as pseudo-gold, coverage threshold 0.5, backward elimination with
   paired bootstrap on MRR.
 - Prompts: one line in the YAML, multi-line in files (rule 4).
-- Baselines (B0–B3), filters, efficiency and selective search stay as notebooks, not modules.
+- Baselines (B0–B3), filters and the efficiency measures stay as notebooks, not modules. Selective
+  search: decided again at step 10 — it is part of the results and the repo must run on large
+  catalogs, so the best strategy (IVF per channel) is a module; the comparison with the other
+  strategies stays in `selective-search-0`.
 
 ## Step 0 — inventory and skeleton (done)
 
@@ -695,6 +699,69 @@ Deviations in the logic: none otherwise. Names in English (parse keys, columns, 
 the human-check sample export and the cost table (cells 22, 24); the package gives `cohen_kappa`
 and `usage_of` for them.
 
+## Step 10 — scalability: IVF per channel and block-wise processing
+
+Decisions taken with the author: the selective search enters the repo because it is part of the
+results, and the repo must run above all on large catalogs; only the best strategy, the IVF per
+channel, goes into the package (the selective search by product with the centroid and ReDDE
+selectors stays in the notebook as the comparison behind the choice); `retrieval.preselect.kind:
+auto` (exhaustive below a number of products, IVF above); k-means as in the notebook (sklearn),
+trained on a sample of vectors for large catalogs; the pipeline moves to step 11. The author does
+not have the notebook's saved outputs (`selective_search_curve.csv`, `selective_search_risultati.json`):
+the reference is the table printed in the notebook (cell 25, read from the notebook itself).
+
+References: selective-search-0 (07_efficiency), cells 6 (exhaustive reference, `seed_rank`), 8
+(`evaluate`, `summary`), 10 (`unit`), 20 (`run_ivf`, `nprobe_grid`), 25 (budget table).
+
+Files:
+- `ivf.py`: `unit`, `auto_params` (nlist = 4·√products, nprobe = nlist/16, both overridable),
+  `IVFIndex` (unit centroids and cluster of each vector per channel; `members`, `probe_order`,
+  `candidates`, `cost`, `save`/`load` as `.npz`), `train_ivf` (`KMeans(nlist, n_init, random_state)`
+  on all the channel's vectors, as the notebook, when they are at most `min(train_per_cluster ×
+  nlist, max_train)`; otherwise fit on a random sample and `predict` by blocks). The cost is
+  `channels × nlist + vectors of the candidates`, equal to the notebook's `3 * nlist + scanned +
+  completion` (the scanned vectors belong to the candidates).
+- `retriever.py`: new fields `preselect`, `ivf`, `block_products`; `search` dispatches to the IVF
+  (`ivf`, or `auto` from `auto_min_products`), to the search by blocks (above `block_products`
+  products) or to the old exhaustive code (unchanged); `subset_scores` (S3 of a sorted subset of
+  products from their records), `search_blocks` (top k kept across blocks; ties by catalog order as
+  `rank`), `search_candidates` (S3 on each query's candidates; -1 / -inf padding); `from_config`
+  reads `retrieval` and takes an optional IVF.
+- `calibration.py`: `channel_stats_blocks` (count, sum, sum of squares per channel in float64 over
+  blocks of products; also with the own-product exclusion of `photo_text`); the two `fit_*`
+  functions take `block_products` and use it only above that many products (otherwise the
+  notebook code, unchanged).
+- `index.py`: `save_index(dtype=)` (float16), `load_index(mmap=)`, `build_index_blocks`
+  (`build_index` on blocks of products, each block saved in `parts/` and reused on a re-run,
+  assembled in `emb.npy` with a memory-mapped write, parts removed).
+- `evaluation/efficiency.py`: `reference` (exhaustive top 50 by blocks), `evaluate` (overlap@50/@10,
+  seed rank among the candidates, cost; per query, no query × product matrix), `summary`,
+  `ivf_curve` (nlist 16/32/64 × the notebook's nprobe grid), `budget_table` (best overlap@50
+  under 10/20/30/50% of the cost, per query set).
+- `configs/default.yaml`: `index` (dtype float32, mmap false, block_products 20000) and `retrieval`
+  (`preselect`: kind auto, auto_min_products 50000, nlist/nprobe null, kmeans seed 20261111,
+  n_init 10, train_per_cluster 256, max_train 200000; block_products 20000). The thesis catalog
+  (2483 products) stays below both thresholds: exhaustive search, notebook code paths.
+- Tests (`tests/test_scalability.py`, 7): the IVF curve and the budget choice equal to cells 6, 8,
+  10, 20 of the notebook run as they are on 300 synthetic products (all metrics, per-query seed
+  ranks, costs, candidates); IVF with sampling, save/load, all clusters probed = all products,
+  `auto_params`; search by blocks / on all candidates / IVF with every cluster = exhaustive
+  ranking, IVF results = exhaustive ranking restricted to the candidates, `auto` threshold;
+  calibration by blocks = full (within 1e-7, with and without exclusion; unchanged below the
+  threshold); index by blocks = `build_index` with one block, resume from an existing part,
+  float16 and memory map; config. `pytest`: 69 passed.
+- `checks/step_10.ipynb` (launcher, CPU) with `checks/step_10/part_a.py`: exhaustive S3 on the 933
+  queries (seed R@1/10/50 = 59.4 / 84.1 / 92.4), IVF curve and budget table against the 16 IVF rows
+  of the notebook's table. Criterion set before the run: identical to 3 decimals; or, if the
+  sklearn version changes the clusters, the same configurations within ±0.01 overlap and ±1 R
+  point (reported as such). Dry run on fake files: runs end to end.
+
+Deviations: none in the logic. Not in the package: selective search by product (centroid and
+ReDDE selectors), the t-SNE maps and plots (notebook). Remaining full matrices for large catalogs,
+to handle in step 11: channel selection (`selection.py`) and the evaluation of the test sets work
+on query × product matrices; fine for a few hundred queries on catalogs of up to some 100 000
+products.
+
 ## Future work (decided with the author)
 
 - Text background: with the generated set (248 known-item queries) S3 on set C loses 1.7 MRR
@@ -715,13 +782,18 @@ and `usage_of` for them.
 - Thesis documents (pre-registrations, generation task definition) not included for now.
 - Early prototypes not in the zip (`tesi-prima-prova`, `step1_colpali_setup`, …): left out.
 
-## Next step: step 10 — `pipeline`, `cli`, final YAML, end-to-end checks, README
+## Next step: step 11 — `pipeline`, `cli`, final YAML, end-to-end checks, README
+
+Before starting: record the step 10 real-data check output above.
+
 
 Tasks (to be agreed with the author at the start of the step):
 - `pipeline.py`: one object from config to answer — catalog, records, encoders, index,
   calibration (with the background sets), channel selection (`auto` or fixed), retriever S3,
   reranker S4, photo and mixed queries, generation with the configured generator; judge and
-  metrics as an evaluation entry point.
+  metrics as an evaluation entry point. Index built with `build_index_blocks`, IVF trained or
+  loaded next to the index when `retrieval.preselect` needs it; calibration with `block_products`.
+- Selection and evaluation by blocks (see the remaining full matrices of step 10).
 - `cli.py`: commands for the stages (index, background, select, retrieve, rerank, generate,
   evaluate), each reading the YAML and writing to `artifacts/`.
 - Final YAML: `configs/default.yaml` (generic) and `configs/thesis.yaml` (reproduction) reviewed.

@@ -7,10 +7,14 @@ over the channels present (missing channels are NaN and ignored). With tau = 1 t
 thesis S3; the max of the calibrated channels is S1; the raw max over all channels is S0.
 
 Source: baselne-sistemi-test-c, cell 15 (`systems`), cell 23 (ranking with a stable argsort).
+
+Large catalogs (step 10): `search` can score the products by blocks (exhaustive, same ranking) or
+only the candidates of an IVF per channel (`ivf.py`, `retrieval.preselect`); the score of a
+product is the same in all three ways because the calibration is global.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Sequence
 
 import numpy as np
@@ -65,9 +69,13 @@ class Retriever:
     channels: Sequence[str] = ("image", "title", "desc")
     tau: float = 1.0
     fusion: str = "lse"
+    preselect: dict = field(default_factory=dict)   # retrieval.preselect: kind none | ivf | auto, nprobe, ...
+    ivf: object = None                              # IVFIndex, needed when the IVF is used
+    block_products: int | None = None               # exhaustive search by blocks above this many products
 
     def __post_init__(self):
         check_grouped(self.rec_prod)
+        self._starts = np.searchsorted(self.rec_prod, np.arange(self.n_products + 1))
 
     def scores(self, Q: np.ndarray, kind: str = "text") -> np.ndarray:
         X = calibrated_channels(Q @ self.emb.T, self.calibration.stats(kind), self.rec_prod,
@@ -75,17 +83,71 @@ class Retriever:
         return lse_fuse(X, self.tau) if self.fusion == "lse" else max_fuse(X)
 
     def search(self, Q: np.ndarray, k: int = 10, kind: str = "text"):
-        """(indices, scores) of the top-k products per query."""
+        """(indices, scores) of the top-k products per query (IVF: -1 / -inf when fewer candidates)."""
+        if self.uses_ivf():
+            return self.search_candidates(Q, k, kind)
+        if self.block_products and self.n_products > self.block_products:
+            return self.search_blocks(Q, k, kind)
         sc = self.scores(Q, kind)
         idx = rank(sc, k)
         return idx, np.take_along_axis(sc, idx, axis=1)
 
+    def uses_ivf(self) -> bool:
+        """`ivf`, or `auto` with at least `auto_min_products` products."""
+        kind = (self.preselect or {}).get("kind", "none")
+        return kind == "ivf" or (kind == "auto" and self.n_products >= int(self.preselect.get("auto_min_products", 50_000)))
+
+    def subset_scores(self, Q: np.ndarray, prods: np.ndarray, kind: str = "text") -> np.ndarray:
+        """S3 (or S1) of the products `prods` (sorted) only, computed from their records."""
+        prods = np.asarray(prods, dtype=np.int64)
+        lo, hi = self._starts[prods], self._starts[prods + 1]
+        cnt = hi - lo
+        recs = np.repeat(lo - np.r_[0, np.cumsum(cnt)[:-1]], cnt) + np.arange(cnt.sum())
+        local = np.repeat(np.arange(len(prods)), cnt)
+        X = calibrated_channels(Q @ np.asarray(self.emb[recs], dtype=np.float32).T, self.calibration.stats(kind), local,
+                                self.rec_type[recs], self.channels, len(prods))
+        return lse_fuse(X, self.tau) if self.fusion == "lse" else max_fuse(X)
+
+    def search_blocks(self, Q: np.ndarray, k: int = 10, kind: str = "text", block: int | None = None):
+        """Exhaustive search by blocks of products, keeping the best k: the same ranking as `rank`
+        (ties by catalog order, because earlier blocks hold lower product indices)."""
+        block = block or self.block_products
+        best_i = np.zeros((len(Q), 0), dtype=np.int64)
+        best_s = np.zeros((len(Q), 0))
+        for p0 in range(0, self.n_products, block):
+            prods = np.arange(p0, min(p0 + block, self.n_products))
+            sc = self.subset_scores(Q, prods, kind)
+            all_i = np.concatenate([best_i, np.broadcast_to(prods, sc.shape)], axis=1)
+            all_s = np.concatenate([best_s, sc], axis=1)
+            o = np.argsort(-all_s, axis=1, kind="stable")[:, :k]
+            best_i, best_s = np.take_along_axis(all_i, o, 1), np.take_along_axis(all_s, o, 1)
+        return best_i, best_s
+
+    def search_candidates(self, Q: np.ndarray, k: int = 10, kind: str = "text", candidates=None, nprobe: int | None = None):
+        """S3 on the IVF candidates of each query (or on the given `candidates`), top k."""
+        if candidates is None:
+            from .ivf import auto_params
+            assert self.ivf is not None, "retrieval.preselect uses the IVF but no IVF index was given"
+            npb = nprobe or auto_params(self.n_products, self.ivf.nlist, self.preselect.get("nprobe"))[1]
+            candidates = self.ivf.candidates(Q, npb, self.rec_prod, self.rec_type)
+        idx = np.full((len(Q), k), -1, dtype=np.int64)
+        sc = np.full((len(Q), k), -np.inf)
+        for i, c in enumerate(candidates):
+            if len(c) == 0:
+                continue
+            s = self.subset_scores(Q[i:i + 1], c, kind)[0]
+            o = np.argsort(-s, kind="stable")[:k]
+            idx[i, :len(o)], sc[i, :len(o)] = c[o], s[o]
+        return idx, sc
+
     @classmethod
-    def from_config(cls, cfg, emb, rec_prod, rec_type, n_products, calibration) -> "Retriever":
+    def from_config(cls, cfg, emb, rec_prod, rec_type, n_products, calibration, ivf=None) -> "Retriever":
         from .selection import selected_channels
         f = cfg.section("fusion")
+        r = cfg.section("retrieval")
         return cls(emb, rec_prod, rec_type, n_products, calibration, tuple(selected_channels(cfg)),
-                   float(f.get("tau", 1.0)), f.get("method", "lse"))
+                   float(f.get("tau", 1.0)), f.get("method", "lse"), dict(r.get("preselect") or {}), ivf,
+                   r.get("block_products"))
 
 
 def raw_max_scores(S: np.ndarray, rec_prod, rec_type, channels: Sequence[str], n_products: int) -> np.ndarray:
