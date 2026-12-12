@@ -34,7 +34,7 @@ Read this file at the start of every step; update it before closing a step.
 | 7 | `selection` | done, check passed, merged |
 | 8 | `evaluation` (retrieval) | done, check passed with a documented deviation in (b) |
 | 9 | `generation` + generation judge and metrics | done, check PASSED, merged |
-| 10 | scalability: IVF per channel (selective search), search / calibration / index by blocks | done, real-data check pending (branch `step-10-scalability`) |
+| 10 | scalability: IVF per channel (selective search), search / calibration / index by blocks | done, check PASSED (branch `step-10-scalability`) |
 | 11 | `pipeline`, `cli`, final YAML, end-to-end checks, README draft | todo |
 
 ## Decisions (from the design discussion)
@@ -759,6 +759,17 @@ Files:
   the exhaustive R@k may differ by up to 0.5 points and the table follows the ±0.01 / ±1 rule.
   Dry run on fake files: runs end to end.
 
+Real-data check (2026-12-12, CPU + GPU to encode `qemb_testA.npy`, sklearn of the Kaggle image):
+- exhaustive S3 on the 933 queries: seed R@1/10/50 59.4 / 84.1 / 92.4 = notebook (433 seeded queries);
+- IVF curve: 30 configurations in 694 s; budget table: the same 16 rows as the notebook (same
+  configurations: nlist=32·nprobe=1 at 10%, nlist=64·nprobe=4 at 20%, 64·8 at 30%, 64·16 at 50%),
+  every value identical to the table's 3 decimals (re-checked from the printed output: max |Δ| 0.0,
+  no NaN mismatch), also with the re-encoded set A query vectors.
+- The script printed FAIL for the table because of two faults of the check, not of the package:
+  the R columns of the generic queries are NaN on both sides and `NaN <= tol` is False, and the
+  "identical" verdict was disabled whenever vectors were re-encoded. Fixed (both-NaN = equal;
+  identical is judged on the values). Result: PASS.
+
 Deviations: none in the logic. Not in the package: selective search by product (centroid and
 ReDDE selectors), the t-SNE maps and plots (notebook). Remaining full matrices for large catalogs,
 to handle in step 11: channel selection (`selection.py`) and the evaluation of the test sets work
@@ -787,7 +798,6 @@ products.
 
 ## Next step: step 11 — `pipeline`, `cli`, final YAML, end-to-end checks, README
 
-Before starting: record the step 10 real-data check output above.
 
 
 Tasks (to be agreed with the author at the start of the step):

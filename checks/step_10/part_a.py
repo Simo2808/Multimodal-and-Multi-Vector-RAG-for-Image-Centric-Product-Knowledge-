@@ -101,12 +101,13 @@ P["configuration"] = P["configuration"].str.replace("IVF per canale ", "", regex
 M = P.merge(T, on=["budget %", "queries"], suffixes=("_nb", ""))
 COLS = ["cost %", "products evaluated", "overlap@50", "overlap@10", "R@10 seed", "R@50 seed"]
 same_cfg = bool((M["configuration_nb"] == M["configuration"]).all()) and len(M) == len(P) == 16
-D = pd.DataFrame({c: (M[c] - M[f"{c}_nb"]).abs() for c in COLS})
+# both NaN (R of the generic queries, which have no seed) counts as equal; one NaN only, as different
+D = pd.DataFrame({c: np.where(M[c].isna() & M[f"{c}_nb"].isna(), 0.0, (M[c] - M[f"{c}_nb"]).abs().fillna(np.inf)) for c in COLS})
 print("\nlargest |difference| with the notebook's IVF rows:", D.max().round(4).to_dict())
-exact = not REENCODED and same_cfg and all((D[c] <= (0.05 if c.startswith("R@") or c.startswith("cost") or c.startswith("products") else 0.0005) + 1e-9).all() for c in COLS)
+exact = same_cfg and all((D[c] <= (0.05 if c.startswith("R@") or c.startswith("cost") or c.startswith("products") else 0.0005) + 1e-9).all() for c in COLS)
 close = same_cfg and (D[["overlap@50", "overlap@10"]] <= 0.01).all().all() and (D[["R@10 seed", "R@50 seed"]] <= 1).all().all()
 res.append((f"IVF rows of the budget table = notebook (16 rows, same configurations: {same_cfg}): "
-            + ("identical to 3 decimals" if exact else "within ±0.01 overlap / ±1 R point" if close else "DIFFERENT"), exact or close))
+            + ("identical to 3 decimals" + (f" (with re-encoded {REENCODED})" if REENCODED else "") if exact else "within ±0.01 overlap / ±1 R point" if close else "DIFFERENT"), exact or close))
 curve.to_csv(WORK / "step10_ivf_curve.csv", index=False); T.to_csv(WORK / "step10_ivf_budget.csv", index=False)
 print()
 for name, ok in res: print("PASS" if ok else "FAIL", "-", name)
