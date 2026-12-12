@@ -33,7 +33,7 @@ Read this file at the start of every step; update it before closing a step.
 | 6 | `background` (text set, photo + text set) | done, check passed, merged |
 | 7 | `selection` | done, check passed, merged |
 | 8 | `evaluation` (retrieval) | done, check passed with a documented deviation in (b) |
-| 9 | `generation` + generation judge and metrics | done, real-data check pending (branch `step-09-generation`) |
+| 9 | `generation` + generation judge and metrics | done, check PASSED (branch `step-09-generation`) |
 | 10 | `pipeline`, `cli`, final YAML, end-to-end checks, README draft | todo |
 
 ## Decisions (from the design discussion)
@@ -680,6 +680,10 @@ Real-data check, first runs (2026-12-11/12):
   AND for the judge, so faithfulness is measured against what the generator was shown (the reason
   for the cuts: shorter, less noisy context). Judge version `judge-verify-v2` (same prompt, these
   cards), so the verification keys differ from gen_lib's v1. The tests set gen_lib to these values.
+- (b), third run (cards 150/60/40): PASS — 2 GPUs, 44 + 10 layers, 8.7 + 0.9 GB; input tokens =
+  the pilot's 5/5 (3607, 3161, 3764, 2993, 3738); same outcome 5/5, same cited products 5/5,
+  identical text 5/5 (C_335, C_392, C_160, OOC_06, OOC_41). The package reproduces the pilot
+  answers token for token, also with the balanced device map and current library versions.
 - For the thesis: `gen_lib.py` (W_DESC/W_FEAT/W_DET) and so `tesi-generazione` and
   `generation-eval` must be set to 150 / 60 / 40 before the final generation run, and the judge
   version raised; the published pilot faithfulness numbers were computed with 300/100/60 cards.
@@ -712,8 +716,6 @@ and `usage_of` for them.
 - Early prototypes not in the zip (`tesi-prima-prova`, `step1_colpali_setup`, …): left out.
 
 ## Next step: step 10 — `pipeline`, `cli`, final YAML, end-to-end checks, README
-
-Before starting: record the step 9 real-data check output above (and any deviation).
 
 Tasks (to be agreed with the author at the start of the step):
 - `pipeline.py`: one object from config to answer — catalog, records, encoders, index,
