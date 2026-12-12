@@ -1,4 +1,5 @@
-"""Answer generation over the retrieved products (prompt gen-v3, product cards, model adapters).
+"""Answer generation over the retrieved products: prompt gen-v3, product cards, context, parsing,
+generators (Gemma 3 12B local, OpenAI Responses API).
 
-Planned in step 9. Source notebooks: gen_lib.py, tesi-generazione, generation-0.
+Source: experiments/08_generation/gen_lib.py and tesi-generazione.ipynb.
 """

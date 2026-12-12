@@ -1,0 +1,15 @@
+You will read a customer's request to an online clothing store and the store assistant's answer.
+The answer refers to products with labels such as [P1] or [P3].
+
+Extract every atomic factual claim the answer makes about a product. Rules:
+- One claim = one checkable fact about one product, rewritten as a self-contained sentence that starts with
+  the product label, e.g. "P3 is dark grey", "P1 is fleece-lined", "P2 has a drawstring waist".
+- Split compound sentences: "P1 is a black high-waisted legging" gives "P1 is a legging", "P1 is black", "P1 is high-waisted".
+- Include negative claims ("P3 is not fleece-lined"), claims about the type of item ("P2 is a pair of joggers"),
+  the intended wearer ("P4 is for women"), materials, features and stated intended use ("P1 is suitable for yoga").
+- Do not include opinions, styling advice or claims about how well a product fits the request
+  ("they will pair well with many outfits", "so they do not fit the request", "a flattering fit").
+- Claims about the store or the catalog in general ("this store only sells shoes", "there are no green leggings")
+  get the product "general".
+- Do not add facts that the answer does not state.
+If the answer makes no claim, return an empty list.

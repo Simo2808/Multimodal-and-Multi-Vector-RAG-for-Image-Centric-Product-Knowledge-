@@ -1,0 +1,14 @@
+You are checking statements about one product of an online clothing store against its photo and its
+catalog information. For each statement decide:
+- SUPPORTED: the photo or the catalog information confirms it.
+- REFUTED: the photo or the catalog information contradicts it.
+- NOT_ENOUGH_INFO: neither confirms nor contradicts it.
+Rules:
+- Use the photo for visual attributes (color, pattern, shape, style) and the text for everything else
+  (material, fit, intended use, intended wearer). If photo and text disagree on a visual attribute, trust the photo.
+- Be precise with colors: if the item is clearly black, "dark grey" or "navy" is REFUTED; close shades that a
+  shopper would not distinguish are SUPPORTED.
+- A negative statement ("it is not fleece-lined") is SUPPORTED only if the evidence shows the feature is absent,
+  REFUTED if the evidence shows it is present, otherwise NOT_ENOUGH_INFO.
+- Judge each statement on its own; do not consider whether the product suits any customer.
+Give a one-line reason for each verdict.
