@@ -87,7 +87,7 @@ whose logic comes from it. "Reference" means the module copies code from that no
 
 | Notebook | Content | Role | Module |
 |---|---|---|---|
-| generation-0 | 20-query pilot with Gemma 3 12B (gen-v1) | prompt pilot | – |
+| generation-0 | 20-query pilot with Gemma 3 12B (gen-v3; cards 150/60/40 words), OOC judgments | prompt pilot | `generation` |
 | tesi-generazione | one generator at a time (Gemma, GPT) with `gen_lib.py` | final generation | `generation` (reference) |
 | generation-eval | decision F1, faithfulness, contradictions, clean answers (Claude judge) | generation evaluation | `evaluation` (reference) |
 | gen_lib.py | prompt, product cards, adapters, parsing | shared library | `generation` (reference) |

@@ -1,6 +1,8 @@
 """Step 9: generation (prompt, cards, parsing, contexts, generators) and its judge and metrics,
-checked against `experiments/08_generation/gen_lib.py` (imported as is) and the code of
-generation-eval, on synthetic data."""
+checked against `experiments/08_generation/gen_lib.py` and the code of generation-eval, on synthetic
+data. gen_lib still has the gen-v1 card limits (300/100/60 words) and the judge version
+judge-verify-v1; the fixture sets them to the gen-v3 pilot limits of generation-0 (150/60/40) and
+to judge-verify-v2 (judge cards = generator cards), the package's choices."""
 import importlib
 import json
 import shutil
@@ -43,6 +45,9 @@ def env(tmp_path_factory):
         Image.fromarray(rng.integers(0, 255, (60, 40, 3), dtype=np.uint8)).save(inp / "images_v3" / Path(p["image_path"]).name)
     sys.path.insert(0, str(ROOT / "experiments" / "08_generation"))
     gl = importlib.import_module("gen_lib")
+    gl.GEN_V1_WORDS = (gl.W_DESC, gl.W_FEAT, gl.W_DET)
+    gl.W_DESC, gl.W_FEAT, gl.W_DET = 150, 60, 40          # generation-0, gen-v3 pilot
+    gl.VERIFY_VERSION = "judge-verify-v2"
     gl.set_roots(inp, work)
     gl.load_catalog()
     cat = load_catalog(inp / "dataset_fashion_v3.jsonl", inp / "images_v3")
@@ -60,7 +65,10 @@ def test_prompt_files_equal_gen_lib(env):
     assert cfg.prompt("judge_gen_extract").text == gl.EXTRACT_INSTR
     assert cfg.prompt("judge_gen_verify").text == gl.VERIFY_INSTR
     assert gj.EXTRACT_SCHEMA == gl.EXTRACT_TOOL["input_schema"] and gj.VERIFY_SCHEMA == gl.VERIFY_TOOL["input_schema"]
-    assert (gj.EXTRACT_VERSION, gj.VERIFY_VERSION, gj.JUDGE_LABELS) == (gl.EXTRACT_VERSION, gl.VERIFY_VERSION, gl.JUDGE_LABELS)
+    assert (gj.EXTRACT_VERSION, gj.JUDGE_LABELS) == (gl.EXTRACT_VERSION, gl.JUDGE_LABELS) and gj.VERIFY_VERSION == "judge-verify-v2"
+    assert gl.GEN_V1_WORDS == (300, 100, 60) and (gpr.W_DESC, gpr.W_FEAT, gpr.W_DET) == (150, 60, 40)
+    assert load_config(ROOT / "configs" / "default.yaml").section("generation")["card_words"] == \
+           {"description": 150, "features": 60, "details": 40}
     assert (gpr.K_CTX, gpr.W_DESC, gpr.W_FEAT, gpr.W_DET, gpr.IMG_SIDE, gpr.MAX_WORDS, gpr.LABELS, gpr.GRADE_TO_LABEL) == \
            (gl.K_CTX, gl.W_DESC, gl.W_FEAT, gl.W_DET, gl.IMG_SIDE, gl.MAX_WORDS, gl.LABELS, gl.GRADE_TO_LABEL)
 
@@ -80,6 +88,15 @@ def test_cards_and_content_equal(env):
                 assert x["text"] == y["text"]
             else:
                 assert x["image"].size == y["image"].size and x["image"].tobytes() == y["image"].tobytes()
+    # explicit limits: the gen-v1 card of gen_lib
+    v1 = dict(zip(("description", "features", "details"), gl.GEN_V1_WORDS))
+    old = (gl.W_DESC, gl.W_FEAT, gl.W_DET)
+    gl.W_DESC, gl.W_FEAT, gl.W_DET = gl.GEN_V1_WORDS
+    try:
+        assert all(gpr.product_card(cat, p, v1) == gl.product_card(gl.product(p["parent_asin"])) for p in cat.products)
+        assert any(gpr.product_card(cat, p, v1) != gpr.product_card(cat, p) for p in cat.products)
+    finally:
+        gl.W_DESC, gl.W_FEAT, gl.W_DET = old
     im = gpr.load_img(cat, cat.products[0])
     assert gpr.to_jpeg_b64(im) == gl.to_jpeg_b64(im)
 

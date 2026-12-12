@@ -4,6 +4,10 @@
 version, the prompt text, the judge model and the content, so a cached request is never paid twice;
 synchronous calls or the Batch API.
 
+The verification shows the judge the same product cards as the generator (decided with the author;
+the thesis pilot used gen_lib's 300/100/60-word cards, version judge-verify-v1): version judge-verify-v2,
+so the verification keys differ from gen_lib's.
+
 Source: gen_lib.py (versions, schemas, keys, `extract_params`, `verify_params`, `tool_input`,
 `usage_of`, `clean_verdicts`) and generation-eval.ipynb cells 12 (cache, sync and batch calls),
 14 (extraction) and 16 (verification). Column names in English (prodotto -> product,
@@ -23,7 +27,7 @@ from ..catalog import Catalog
 from ..generation.prompt import K_CTX, load_img, product_card, product_of, sha12, to_jpeg_b64
 
 EXTRACT_VERSION = "judge-extract-v1"
-VERIFY_VERSION = "judge-verify-v1"
+VERIFY_VERSION = "judge-verify-v2"   # v1 (gen_lib): cards of 300/100/60 words; v2: the generator's cards
 JUDGE_LABELS = ("SUPPORTED", "REFUTED", "NOT_ENOUGH_INFO")
 
 EXTRACT_SCHEMA = {"type": "object", "properties": {"claims": {"type": "array", "items": {
@@ -64,12 +68,13 @@ def extract_params(extract_instr: str, judge_model: str, query: str, answer_text
             "messages": [{"role": "user", "content": user}]}
 
 
-def verify_params(verify_instr: str, judge_model: str, catalog: Catalog, pid: str, claims: list[dict], max_tokens: int = 1500) -> dict:
+def verify_params(verify_instr: str, judge_model: str, catalog: Catalog, pid: str, claims: list[dict], max_tokens: int = 1500,
+                  words: dict | None = None) -> dict:
     """Source: gen_lib.py (`verify_params`)."""
     p = product_of(catalog, pid)
     stmts = "\n".join(f"{i}. {c['claim']}" for i, c in enumerate(claims, 1))
     content = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": to_jpeg_b64(load_img(catalog, p))}},
-               {"type": "text", "text": f"Catalog information:\n{product_card(catalog, p)}\n\nStatements (the product is called by its label in them):\n{stmts}"}]
+               {"type": "text", "text": f"Catalog information:\n{product_card(catalog, p, words)}\n\nStatements (the product is called by its label in them):\n{stmts}"}]
     return {"model": judge_model, "max_tokens": max_tokens, "system": verify_instr,
             "output_config": {"format": {"type": "json_schema", "schema": VERIFY_SCHEMA}},
             "messages": [{"role": "user", "content": content}]}
@@ -220,7 +225,7 @@ def extract_claims(R: pd.DataFrame, queries: dict, contexts: dict, extract_instr
 
 
 def verify_claims(A: pd.DataFrame, verify_instr: str, judge_model: str, catalog: Catalog, runner: JudgeRunner,
-                  cache_name: str = "cache_verifica.jsonl", extra_dirs=()) -> pd.DataFrame:
+                  cache_name: str = "cache_verifica.jsonl", extra_dirs=(), words: dict | None = None) -> pd.DataFrame:
     """One verification request per (answer, product); adds label, source, reason to the product claims.
 
     Source: generation-eval, cell 16.
@@ -231,7 +236,7 @@ def verify_claims(A: pd.DataFrame, verify_instr: str, judge_model: str, catalog:
         claims = d.sort_values("claim_id")[["claim_id", "claim"]].to_dict("records")
         pid = d["product_id"].iloc[0]
         groups[(g, q, lab)] = (verify_key(verify_instr, judge_model, pid, claims), pid, claims)
-    reqs = {k: verify_params(verify_instr, judge_model, catalog, pid, claims) for k, pid, claims in groups.values()}
+    reqs = {k: verify_params(verify_instr, judge_model, catalog, pid, claims, words=words) for k, pid, claims in groups.values()}
     CV = runner.run_requests("verifica", reqs, cache_name, extra_dirs)
     ver = []
     for (g, q, lab), (k, pid, claims) in groups.items():

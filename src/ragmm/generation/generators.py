@@ -116,7 +116,8 @@ def read_generations(path) -> pd.DataFrame:
 
 
 def run_generation(generator, name: str, cfg: dict, instructions: str, prompt_version: str, catalog, contexts: dict,
-                   queries: dict, qids: Sequence[str], path: str | Path, sample: str = "", progress: bool = False) -> pd.DataFrame:
+                   queries: dict, qids: Sequence[str], path: str | Path, sample: str = "", progress: bool = False,
+                   words: dict | None = None) -> pd.DataFrame:
     """One answer per query, saved right away; an existing file is resumed (same prompt required).
 
     Source: tesi-generazione, cell 10.
@@ -134,7 +135,7 @@ def run_generation(generator, name: str, cfg: dict, instructions: str, prompt_ve
         it = tqdm(todo, desc=name)
     for q in it:
         t0 = time.time()
-        text, info = generator.generate(build_content(instructions, catalog, contexts[q], queries[q]))
+        text, info = generator.generate(build_content(instructions, catalog, contexts[q], queries[q], words=words))
         row = {"query_id": q, "generator": name, "model": cfg.get("model"), "effective_model": info["effective_model"],
                "prompt_version": prompt_version, "prompt_sha": psha, "parameters": params, "sample": sample,
                "context": " ".join(contexts[q]), "answer": text, "tokens_in": info["tokens_in"], "tokens_out": info["tokens_out"],

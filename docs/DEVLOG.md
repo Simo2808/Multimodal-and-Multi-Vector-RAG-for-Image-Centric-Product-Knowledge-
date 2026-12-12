@@ -602,7 +602,8 @@ latest ones) — future work.
 Decisions taken with the author at the start of the step: the generator is configurable in the
 YAML (base: Gemma 3 12B 4-bit on 2 GPUs; GPT through the Responses API, model to be set); the
 check covers (a) the pilot recomputed on CPU from the saved answers and judge caches and (b) a GPU
-re-generation of 5 pilot answers; no API re-run of the judge. The author has all the files.
+re-generation of 5 pilot answers; no API re-run of the judge. The judge caches turned out not to
+be available (see the limit of the check below).
 
 References: `gen_lib.py` (imported as is by the tests), tesi-generazione cells 2 (generators), 8
 (`GemmaHF`, `OpenAIGen`), 10 (loop and columns), generation-eval cells 6 (reading the
@@ -613,7 +614,8 @@ Files:
 - Prompts, verbatim from gen_lib, listed under `prompts`: `prompts/generation/gen-v3.txt`
   (sha12 `707902ce20c6` = `PROMPT_SHA`), `prompts/evaluation/judge_gen_extract.txt` (`bb95ff645961`),
   `prompts/evaluation/judge_gen_verify.txt` (`6f236b3fd3c8`).
-- `generation/prompt.py`: constants (K 5, card words 300/100/60, image side 896, 120 words, labels),
+- `generation/prompt.py`: constants (K 5, card words 150/60/40 as the gen-v3 pilot, image side 896,
+  120 words, labels); `product_card` and `build_content` take the card limits (`words`);
   `first_words`, `sha12`, `product_of`, `product_card`, `load_img`, `build_content` (instructions
   passed in, not a global), `to_jpeg_b64`.
 - `generation/parse.py`: `RX_OUT`, `RX_CIT`, `parse`, `FORMAT_CHECKS` (keys in English).
@@ -623,8 +625,8 @@ Files:
   `COLUMNS`, `run_generation` (one row per answer, saved at once, resumes, refuses a file made with
   another prompt), `read_generations` (accepts the thesis files: Italian columns, pilot without
   `generatore`).
-- `evaluation/generation_judge.py`: versions, schemas, `extract_key`/`verify_key` (identical keys:
-  the thesis caches are reused as they are), `extract_params`, `verify_params`, `tool_input`,
+- `evaluation/generation_judge.py`: versions, schemas, `extract_key`/`verify_key` (extraction keys
+  identical to gen_lib; verification version `judge-verify-v2`, see the card decision below), `extract_params`, `verify_params`, `tool_input`,
   `usage_of`, `clean_verdicts`, `JudgeRunner` (cache, sync or batch, injectable client, caches
   found in other folders copied to the work folder; with no client a missing request stops),
   `extract_claims` (cell 14), `verify_claims` (cell 16).
@@ -632,7 +634,8 @@ Files:
   `metric_value`, `bootstrap_ci`, `paired_compare`, `cohen_kappa`, `holm` from `stats.py`
   (identical to gen_lib's, tested); `decision_frame` (cell 10), `metrics_table` and
   `comparisons_table` (cell 18).
-- `configs/default.yaml`: `generation` (prompt version, context size, generators, judge model
+- `configs/default.yaml`: `generation` (prompt version, context size, `card_words` 150/60/40,
+  generators (Gemma `max_memory_per_gpu: null`), judge model
   `claude-sonnet-5-5`, mode, extra, stats B 10 000, seed 20261208).
 - `pyproject.toml` unchanged (`api` extra already lists `anthropic`, `openai`).
 - Tests (`tests/test_generation.py`, gen_lib imported from `experiments/08_generation/`): prompt
@@ -647,8 +650,8 @@ Files:
   `checks/step_09/part_a.py` and `part_b.py` from the repository (`%run -i`), so a fix needs only a
   re-run. (a) CPU, no API: prompt sha, pilot contexts = contexts rebuilt from candidates + logits
   and the OOC file, format checks, expected outcome, decision F1 macro = published pilot (0.729 /
-  C 0.778 / OOC 0.400). (b) GPU: Gemma re-answers 5 pilot queries (3 C, 2 OOC): same outcome and
-  same cited products in ≥ 4/5, identical texts reported only (criterion set by Claude before the
+  C 0.778 / OOC 0.400). (b) GPU: Gemma re-answers 5 pilot queries (3 C, 2 OOC): input tokens = the
+  pilot's on 5/5; same outcome and same cited products in ≥ 4/5, identical texts reported only (criterion set by Claude before the
   run). Dry run of (a) on fake files (`RAGMM_CHECK_ROOT`, catalog sha off): runs end to end.
 - Limit of the check: the judge caches (`cache_estrazione.jsonl`, `cache_verifica.jsonl`) and the
   generation-eval outputs (`affermazioni.csv`, `fedelta_per_risposta.csv`, …) are not available
@@ -658,11 +661,28 @@ Files:
   generation-eval on synthetic data. An API re-run of the judge (not deterministic, approximate
   comparison only) was excluded by the author; it can be done with the final generation run.
 
-Deviation found by the check (b): with 2×T4 the `max_memory` of 13GiB per GPU of tesi-generazione
-fills GPU 0 first and the float32 activations go out of memory (CUDA OOM, 6.42 GiB asked, GPU 0
-full). The pilot was made by generation-0 with `device_map="auto"` and no cap (layers balanced over
-the GPUs): that is now the default (`max_memory_per_gpu: null`); a cap can still be set in the YAML.
-The thesis final run with tesi-generazione would have hit the same error.
+Real-data check, first runs (2026-12-11/12):
+- (a): PASS — prompt sha12 707902ce20c6; pilot contexts = rebuilt contexts 20/20; decision F1 macro
+  0.729 / C 0.778 / out of catalog 0.400 = published.
+- (b), first run: CUDA out of memory on 2×T4 (6.42 GiB asked, GPU 0 full) with the 13GiB-per-GPU
+  cap of tesi-generazione. Now the layers are balanced over the GPUs (`device_map="auto"`, no cap;
+  `max_memory_per_gpu` can set one): 44 layers on GPU 0, 10 on GPU 1, 8.7 + 0.9 GB. The pilot
+  notebook used the cap (peak 12.8 GB) with other library versions.
+- (b), second run: FAIL — same outcome 5/5, same cited products 3/5, identical text 0/5; input
+  tokens always above the pilot's (+46, +46, +127, +116, +286): the message was not the same.
+- Cause: the `generation-0` in the repo was an older version (gen-v1). The version that made the
+  gen-v3 pilot (given by the author, now in `experiments/08_generation/generation-0.ipynb`, 11
+  photo grids removed) cuts the card fields at 150 / 60 / 40 words (description / features /
+  details); `gen_lib.py` (identical to the author's copy) still has the gen-v1 limits 300 / 100 / 60,
+  despite its comment "identico al pilota". In the pilot evaluation the judge therefore saw longer
+  cards than the generator.
+- Decision with the author: cards of 150 / 60 / 40 words (`generation.card_words`) for the generator
+  AND for the judge, so faithfulness is measured against what the generator was shown (the reason
+  for the cuts: shorter, less noisy context). Judge version `judge-verify-v2` (same prompt, these
+  cards), so the verification keys differ from gen_lib's v1. The tests set gen_lib to these values.
+- For the thesis: `gen_lib.py` (W_DESC/W_FEAT/W_DET) and so `tesi-generazione` and
+  `generation-eval` must be set to 150 / 60 / 40 before the final generation run, and the judge
+  version raised; the published pilot faithfulness numbers were computed with 300/100/60 cards.
 
 Deviations in the logic: none otherwise. Names in English (parse keys, columns, metric names: `decision_f1_macro`,
 `faithfulness`, `contradiction_rate`, `clean_answers`; subsets "all", "C", "out of catalog";

@@ -120,6 +120,7 @@ evaluation:
 generation:
   prompt_version: gen-v3
   context_size: 5                  # products shown to the generator: the first ones of S4
+  card_words: {description: 150, features: 60, details: 40}   # card of each product (generator and judge); gen-v3 pilot
   generators:                      # tesi-generazione, cell 2
     gemma-12b: {kind: gemma, model: google/gemma-3-12b-it, max_new_tokens: 300, max_memory_per_gpu: null, note: "4-bit nf4, float32 compute, greedy; 2 GPUs balanced"}
     gpt: {kind: openai, model: null, max_output_tokens: 2000, extra: {}, note: "Responses API; set a dated snapshot"}
