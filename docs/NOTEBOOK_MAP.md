@@ -81,7 +81,7 @@ whose logic comes from it. "Reference" means the module copies code from that no
 
 | Notebook | Content | Role | Module |
 |---|---|---|---|
-| selective-search-0 | selective search and per-channel IVF vs exhaustive S3 | future work | – |
+| selective-search-0 | selective search and per-channel IVF vs exhaustive S3 | result; the chosen strategy (IVF per channel) | `ivf`, `evaluation.efficiency` |
 
 ## 08_generation
 
