@@ -754,7 +754,10 @@ Files:
   queries (seed R@1/10/50 = 59.4 / 84.1 / 92.4), IVF curve and budget table against the 16 IVF rows
   of the notebook's table. Criterion set before the run: identical to 3 decimals; or, if the
   sklearn version changes the clusters, the same configurations within ±0.01 overlap and ±1 R
-  point (reported as such). Dry run on fake files: runs end to end.
+  point (reported as such). Query vectors missing from the input (the author lacks `qemb_gen.npy`
+  and `qemb_testA.npy`) are encoded with the package on GPU and offered as `qemb_step10.zip`; then
+  the exhaustive R@k may differ by up to 0.5 points and the table follows the ±0.01 / ±1 rule.
+  Dry run on fake files: runs end to end.
 
 Deviations: none in the logic. Not in the package: selective search by product (centroid and
 ReDDE selectors), the t-SNE maps and plots (notebook). Remaining full matrices for large catalogs,
