@@ -3,6 +3,10 @@
 extends: default.yaml
 
 catalog:
+  name: fashion_v3
+  path: data/dataset_fashion_v3.jsonl
+  images_dir: data/images_v3
+  sha256: f7a9a900cad76ae22ce1a36de31a5bdbf0122b467288c33a3551c8297ed08446
   fields:
     audience: audience
     group: group

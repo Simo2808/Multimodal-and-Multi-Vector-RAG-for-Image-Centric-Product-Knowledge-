@@ -123,6 +123,30 @@ class Retriever:
             best_i, best_s = np.take_along_axis(all_i, o, 1), np.take_along_axis(all_s, o, 1)
         return best_i, best_s
 
+    def seed_ranks(self, Q: np.ndarray, gold: np.ndarray, kind: str = "text", block: int | None = None) -> np.ndarray:
+        """Rank of each query's gold product (`evaluation.metrics.seed_ranks` rule; -1 or a non-finite
+        score: inf), by blocks above `block_products` products (two passes, no full matrix)."""
+        from .evaluation.metrics import seed_ranks
+        gold = np.asarray(gold)
+        block = block or self.block_products
+        if not (block and self.n_products > block):
+            out = np.full(len(Q), np.inf)
+            ok = gold >= 0
+            if ok.any():
+                out[ok] = seed_ranks(self.scores(Q[ok], kind), gold[ok])
+            return out
+        blocks = [np.arange(p0, min(p0 + block, self.n_products)) for p0 in range(0, self.n_products, block)]
+        g = np.full(len(Q), -np.inf)
+        for prods in blocks:                                    # pass 1: gold scores, computed as in pass 2
+            rows = np.where((gold >= prods[0]) & (gold <= prods[-1]))[0]
+            if len(rows):
+                g[rows] = self.subset_scores(Q, prods, kind)[rows, gold[rows] - prods[0]]
+        cnt = np.zeros(len(Q))
+        for prods in blocks:                                    # pass 2: products above the gold one
+            sc = self.subset_scores(Q, prods, kind)
+            cnt += (sc > g[:, None]).sum(1) + ((sc == g[:, None]) & (prods[None, :] < gold[:, None])).sum(1)
+        return np.where(np.isfinite(g), 1 + cnt, np.inf)
+
     def search_candidates(self, Q: np.ndarray, k: int = 10, kind: str = "text", candidates=None, nprobe: int | None = None):
         """S3 on the IVF candidates of each query (or on the given `candidates`), top k."""
         if candidates is None:
