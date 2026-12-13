@@ -35,7 +35,7 @@ Read this file at the start of every step; update it before closing a step.
 | 8 | `evaluation` (retrieval) | done, check passed with a documented deviation in (b) |
 | 9 | `generation` + generation judge and metrics | done, check PASSED, merged |
 | 10 | scalability: IVF per channel (selective search), search / calibration / index by blocks | done, check PASSED, merged |
-| 11 | `pipeline`, `cli`, final YAML, end-to-end checks, README draft | 11a-11e done, real-data check pending; README (11f) to write with the author (branch `step-11-pipeline`) |
+| 11 | `pipeline`, `cli`, final YAML, end-to-end checks, README draft | 11a-11e done, check PASSED; README (11f) to write with the author (branch `step-11-pipeline`) |
 
 ## Decisions (from the design discussion)
 
@@ -842,6 +842,22 @@ and M-RR R@1/R@10/R@50/MRR and reference first, from `risultati_testM.json`); ph
 calibration within 0.002 of `risultati_testM.json`; pilot answers: same contexts 5/5, same outcome
 and cited products in at least 4/5 (identical text reported).
 
+Real-data check (2026-12-12/13):
+- Full run (2026-12-12, "Save version", about 2-3 h): `compare.py` stopped at the import of
+  `ragmm` (the editable install is not seen by the running kernel; fixed with a `sys.path` entry)
+  before the pilot-answer comparison and before printing its lines; the cell then printed "STEP 11
+  CHECK: PASSED" on the checks already recorded, all true: manifest (index imported, calibration
+  built), calibration (image, title, desc; 533 text and 495 photo + text background queries; photo
+  + text statistics within 0.002), set C S3 and S4, test M M-joint and M-RR within 0.5 points of the
+  published values. The metric values themselves were not printed. Fixed: the verdict is now
+  printed by `compare.py` itself, only after all 7 checks (none if the script stops).
+- Generation mini-run (2026-12-13, cells given in the chat, not in the repo): `import-index`,
+  `build` with `calibration.kinds=[text]` (533 background queries, channels image, title, desc),
+  `generate` of the 5 pilot queries: PASS — same S4 context 5/5, same outcome 5/5, same cited
+  products 5/5, identical text 5/5, input tokens equal (3607, 3161, 3764, 2993, 3738).
+- Result: the system run through `ragmm` on the thesis catalog reproduces calibration, S3, S4,
+  M-joint, M-RR and the pilot answers.
+
 ## Future work (decided with the author)
 
 - Text background: with the generated set (248 known-item queries) S3 on set C loses 1.7 MRR
@@ -864,7 +880,6 @@ and cited products in at least 4/5 (identical text reported).
 
 ## Next step: finish step 11
 
-- Record the output of `checks/step_11.ipynb` above (and any deviation).
 - 11f: README draft, written with the author (what the system does, install, data, the commands
   of a run on a new catalog, reproducing the thesis, large catalogs, results and their notebooks,
   license).

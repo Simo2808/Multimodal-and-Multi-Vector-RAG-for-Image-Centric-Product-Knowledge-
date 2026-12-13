@@ -49,3 +49,5 @@ same_txt = sum(str(N.loc[q, "answer"]).strip() == str(P.loc[q, "answer"]).strip(
 res.append((f"pilot answers through the pipeline: same context {same_ctx}/5, same outcome {same_out}/5, same cited "
             f"{same_cit}/5, identical text {same_txt}/5", same_ctx == 5 and same_out >= 4 and same_cit >= 4))
 for name, ok in res: print("PASS" if ok else "FAIL", "-", name)
+# the verdict is printed here, so a run stopped by an error prints none (with `%run`, the next lines of a cell still run)
+print("\nSTEP 11 CHECK:", "PASSED" if len(res) == 7 and all(ok for _, ok in res) else "FAILED")
