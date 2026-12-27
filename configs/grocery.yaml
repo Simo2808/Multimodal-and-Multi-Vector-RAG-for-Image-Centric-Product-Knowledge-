@@ -1,0 +1,22 @@
+# Second catalog (thesis RQ4): products of the Amazon Reviews 2023 Grocery_and_Gourmet_Food category,
+# built by experiments/09_new_catalog/new-catalog-build.ipynb. Everything else is the default
+# configuration: generic query and reranker instructions, channels chosen by `selection`, calibration
+# from the generated background. The only catalog-specific settings are below.
+extends: default.yaml
+
+catalog:
+  name: grocery
+  path: data/grocery/catalog.jsonl
+  images_dir: data/grocery/images
+
+prompts:           # the background prompts with the store type and the examples of this catalog
+  background_recall: prompts/background/grocery/text_recall.txt
+  background_need: prompts/background/grocery/text_need.txt
+  background_examples: prompts/background/grocery/style_examples.txt
+  background_pair: prompts/background/grocery/photo_text_pair.txt
+
+background:
+  exclude:                         # the products of the test queries (chosen before the background)
+    - {file: data/grocery/test_products.csv, columns: [product_id]}
+  photo_text:
+    category_skip_levels: 1        # path without the root only (no audience level in this catalog)

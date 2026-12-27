@@ -883,3 +883,25 @@ Real-data check (2026-12-12/13):
 - 11f: README draft, written with the author (what the system does, install, data, the commands
   of a run on a new catalog, reproducing the thesis, large catalogs, results and their notebooks,
   license).
+
+## Experiment: second catalog (RQ4), branch `exp-new-catalog`
+
+Decided with the author (2026-12-27): the system is run, as it is, on a catalog of another domain
+to test that it configures itself without labels.
+- Catalog: Amazon Reviews 2023, Grocery_and_Gourmet_Food; 2,500 products drawn at random with the
+  rules of `dataset_v2` (title, description, main category, main photo, English title, titles
+  deduplicated) plus a non-empty category path. 150 test products drawn before the background and
+  excluded from it (`test_products.csv`).
+- `configs/grocery.yaml`: default configuration (generic instructions, channels `auto`); the only
+  catalog-specific settings are the background prompts (`prompts/background/grocery/`: store type,
+  photo context, difference examples and style examples changed, nothing else) and
+  `category_skip_levels: 1` (no audience level in the category path).
+- Part 1 (`experiments/09_new_catalog/new-catalog-build.ipynb`): catalog, then `ragmm build`.
+- Part 2 (`new-catalog-eval.ipynb`): test queries on the 150 test products, same generator and checks
+  as the background but other prompts (`prompts/evaluation/grocery_test/`: other wording, other style
+  examples) and another seed; S0 (all index channels, raw cosine, max) vs S3 (automatic) vs S4 (K =
+  20) with `evaluate-retrieval`; seed metrics, paired bootstrap and permutation, Holm over S3 − S0 and
+  S4 − S3 (MRR); optional VLM judge on the top-10 of the three systems. Fake-data check of the test
+  prompts and of the generation with a fake generator.
+- Fake-data check: config read, exclusions respected by the background sample, grocery prompts
+  filled, photo + text candidate pairs built.
