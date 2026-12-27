@@ -51,7 +51,7 @@ def test_reranker_with_fake_model(catalog):
     cfg = load_config(ROOT / "configs/thesis.yaml")
     r = Reranker.from_config(cfg, catalog, logit_fn=fake)
     assert r.settings["instruction"] == "Retrieve fashion products relevant to the query."
-    assert r.settings["max_pixels"] == 512 * 28 * 28 and r.settings["top_k"] == 50
+    assert r.settings["max_pixels"] == 512 * 28 * 28 and r.settings["top_k"] == 20
     order, logits = r.rerank([0, 1, 2, 3, 4], query_text="red top", k=3)
     assert len(calls) == 3 and calls[0][0] == "red top" and calls[0][2] == (60, 40)
     assert order[3:] == [3, 4] and sorted(order[:3]) == [0, 1, 2]
