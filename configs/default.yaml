@@ -92,7 +92,7 @@ reranker:
   repo_dir: Qwen3-VL-Embedding     # local clone of https://github.com/QwenLM/Qwen3-VL-Embedding
   dtype: float16
   max_pixels: 401408               # 512 * 28 * 28
-  top_k: 50                        # candidates of S3 reranked (S4)
+  top_k: 20                        # candidates of S3 reranked (S4); thesis value (K = 50 in the first runs, docs/RESULTS.md §5)
   doc_desc_words: 300              # words of the cleaned description in the document
   instruction: "Retrieve products relevant to the query."   # text queries; thesis value in thesis.yaml
   instruction_mixed: "Given a reference product image and a requested modification, retrieve the product that matches the reference image after applying the modification."
