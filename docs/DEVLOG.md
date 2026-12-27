@@ -905,3 +905,16 @@ to test that it configures itself without labels.
   prompts and of the generation with a fake generator.
 - Fake-data check: config read, exclusions respected by the background sample, grocery prompts
   filled, photo + text candidate pairs built.
+
+## Results registry and K = 20, branch `results-registry`
+
+Decided with the author (2026-12-27):
+- `docs/RESULTS.md`: every number of every experiment notebook in `experiments/`, in run order, with
+  notebook and cell, plus the human validation of the judge and the repository checks; index by
+  thesis chapter and research question at the end. Numbers taken from the saved notebook outputs.
+- Reranker K = 20 (the thesis value): `configs/default.yaml` `reranker.top_k: 50 → 20`; nothing else
+  changed. Sets A and C already have K = 20 (`R20` in `exp-4-reranker` and `baselne-sistemi-test-c`,
+  seed and judge); for test V and test M it is derived from the saved reranker scores (first 20
+  candidates of each query reordered), after checking that K = 50 reproduces the published values.
+- Note: the S4 values with K = 50 in the step 11 criteria stay as they were (they check the K = 50
+  runs); a run with this configuration gives the R20 values.
