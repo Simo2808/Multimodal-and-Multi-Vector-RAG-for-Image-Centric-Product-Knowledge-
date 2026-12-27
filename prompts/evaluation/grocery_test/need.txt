@@ -1,0 +1,14 @@
+The photo shows an item sold by a supermarket website. What the website says about it: {description}
+
+Think of a customer who has never seen this item but needs exactly something like it.
+Write what this customer types into the website's search box: describe the need (a recipe, a diet, an occasion,
+a problem to solve, a taste or texture), not the item itself.
+- Form: {form}
+- {audience}
+- Never reuse more than three consecutive words of the website's text.
+- No brand names. English, one line.
+
+Some searches typed by real customers on other products, only to show the style:
+{examples}
+
+Reply with the search only.

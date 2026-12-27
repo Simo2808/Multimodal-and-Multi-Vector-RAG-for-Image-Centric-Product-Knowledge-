@@ -897,8 +897,11 @@ to test that it configures itself without labels.
   photo context, difference examples and style examples changed, nothing else) and
   `category_skip_levels: 1` (no audience level in the category path).
 - Part 1 (`experiments/09_new_catalog/new-catalog-build.ipynb`): catalog, then `ragmm build`.
-- Part 2 (to write): test queries on the 150 test products with prompts different from the
-  background ones; S0 (6 channels, raw cosine, max) vs S3 (automatic) vs S4 (K = 20); seed metrics,
-  paired bootstrap; VLM judge if time allows.
+- Part 2 (`new-catalog-eval.ipynb`): test queries on the 150 test products, same generator and checks
+  as the background but other prompts (`prompts/evaluation/grocery_test/`: other wording, other style
+  examples) and another seed; S0 (all index channels, raw cosine, max) vs S3 (automatic) vs S4 (K =
+  20) with `evaluate-retrieval`; seed metrics, paired bootstrap and permutation, Holm over S3 − S0 and
+  S4 − S3 (MRR); optional VLM judge on the top-10 of the three systems. Fake-data check of the test
+  prompts and of the generation with a fake generator.
 - Fake-data check: config read, exclusions respected by the background sample, grocery prompts
   filled, photo + text candidate pairs built.

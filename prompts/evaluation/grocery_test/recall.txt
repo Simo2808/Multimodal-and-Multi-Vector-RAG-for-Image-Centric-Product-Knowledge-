@@ -1,0 +1,13 @@
+The photo shows an item sold by a supermarket website. A customer bought or tasted it a while ago and now wants to buy it again online,
+but cannot remember its name or brand: only what it looked like and what kind of product it was.
+
+Write what this customer types into the website's search box.
+- Form: {form}
+- {audience}
+- Use only a few details the customer would plausibly remember; leave the rest out.
+- No brand names. English, one line.
+
+Some searches typed by real customers on other products, only to show the style:
+{examples}
+
+Reply with the search only.
