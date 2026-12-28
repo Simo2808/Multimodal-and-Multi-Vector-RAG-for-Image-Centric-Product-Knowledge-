@@ -818,11 +818,83 @@ probability ≈ 0.70; per person P(judge ≥ human) 65–73% vs P(human ≥ judg
 
 ---
 
-## 10. Second catalog, automatic configuration (RQ4) — in progress
+## 10. Second catalog, automatic configuration (RQ4) (`09_new_catalog`)
 
-Branch `exp-new-catalog`, `experiments/09_new_catalog/`: Amazon Reviews 2023
-`Grocery_and_Gourmet_Food`, 2,500 products, 150 test products; `ragmm build` with `configs/grocery.yaml`.
-Results to add: channels selected, calibration statistics, S0 / S3 / S4 (K = 20) on the test queries.
+The system run unchanged on a catalog of another domain, configured only from the catalog.
+
+### 10.1 Catalog and automatic build (`new-catalog-build`)
+
+Amazon Reviews 2023 `Grocery_and_Gourmet_Food`, 2,500 products drawn at random with the rules of
+`dataset_v2` plus a non-empty category path; 150 test products drawn before the background and
+excluded from it. Configuration `configs/grocery.yaml`: default settings; catalog-specific only the
+background prompts (store type, photo context, examples) and `category_skip_levels: 1`. Index 15,750
+records (6.3 per product). Background: 250 text queries, 248 photo + text pairs (target 250).
+
+Channel coverage: image, title, category 1.00; desc 0.916; feat 0.917; det 0.997 (none dropped, minimum
+0.5). Backward elimination, MRR on the text background (250 queries), margin 1 point, bootstrap 10,000
+(`selection/ablation.csv`):
+
+| round | set (MRR) | channel removed → ΔMRR [95% CI] |
+|---|---|---|
+| 1 | all 6 (65.41) | image −9.57 [−12.93, −6.40]; title −1.88 [−3.95, 0.16]; category +0.71 [−0.02, 1.63] (removable); desc −0.58 [−2.14, 0.97]; feat −0.68 [−2.28, 0.96]; **det +1.93 [0.46, 3.47] (removed)** |
+| 2 | without det (67.34) | image −8.73 [−11.90, −5.81]; title −2.43 [−4.90, −0.01]; category +0.01 [−1.13, 1.12]; desc −0.96 [−2.76, 0.71]; feat −0.62 [−2.41, 1.17] → none removable, stop |
+
+**Selected: image, title, category, desc, feat** (fashion: image, title, desc). The MRR of the selection
+is measured on the background used to choose, so it is optimistic; the test values are in §10.2.
+
+Calibration (μ / σ of the cosine, `calibration.json`):
+
+| channel | text queries | photo + text queries | fashion, text queries (§4.3) |
+|---|---|---|---|
+| image | 0.1765 / 0.0863 | 0.1831 / 0.0935 | 0.1695 / 0.0988 |
+| title | 0.3348 / 0.0770 | 0.2272 / 0.0781 | 0.3001 / 0.0839 |
+| category | 0.3519 / 0.0803 | 0.2182 / 0.0756 | — |
+| desc | 0.3288 / 0.0810 | 0.2116 / 0.0790 | 0.3024 / 0.0839 |
+| feat | 0.3323 / 0.0808 | 0.2198 / 0.0795 | — |
+| det (not selected) | 0.3085 / 0.0599 | — | — |
+
+The text–image gap of the mean cosine (≈ 0.15–0.18) is the same order as in fashion (≈ 0.13).
+
+### 10.2 Test queries and evaluation (`new-catalog-eval`)
+
+150 known-item test queries on the 150 test products, Gemma 3 12B with prompts different from the
+background (`prompts/evaluation/grocery_test/`) and another seed. S0 = all 6 index channels, raw
+cosine, max; S3 = the 5 selected channels, calibration from the generated background, LSE τ = 1; S4 =
+S3 + reranker on the top **20**.
+
+| system | R@1 | R@10 | R@50 | nDCG@5 | MRR |
+|---|---|---|---|---|---|
+| S0 | 42.7 | 74.0 | — | 54.2 | 52.8 |
+| S3 | 51.3 | 78.7 | 92.7 | 61.6 | 60.0 |
+| S4 (K = 20) | 61.3 | 84.7 | 92.7 | 72.1 | 70.1 |
+
+Paired differences (points; bootstrap 95%, permutation p; Holm over the two MRR comparisons):
+
+| comparison | R@1 | R@10 | nDCG@5 | MRR (won / tied / lost) | p Holm (MRR) |
+|---|---|---|---|---|---|
+| **S3 − S0** | +8.7 [3.3, 14.7] | +4.7 [0.0, 9.3] (p 0.092) | +7.4 [3.6, 11.1] | **+7.2 [3.4, 11.0]** (60 / 74 / 16) | 0.0005 |
+| **S4 − S3** | +10.0 [3.3, 16.7] | +6.0 [2.7, 10.0] | +10.5 [5.8, 15.6] | **+10.1 [5.4, 15.1]** (43 / 96 / 11) | 0.0004 |
+| S4 − S0 | +18.7 [12.0, 26.0] | +10.7 [5.3, 16.7] | +17.9 [12.5, 23.6] | +17.3 [12.1, 22.8] (63 / 72 / 15) | — |
+
+MRR by query profile (S0 / S3 / S4): need · description 26.1 / 44.2 / 63.1; need · keywords 38.7 / 43.4
+/ 50.9; need · sentence 21.4 / 27.0 / 40.4; recall · description 74.1 / 76.1 / 82.7; recall · keywords
+82.9 / 84.4 / 90.4; recall · sentence 71.8 / 81.5 / 89.9.
+
+VLM judge on the top-10 of S0, S3, S4 (150 queries; nDCG pool of the three systems):
+
+| system | mean score@10 | mean score@5 | P@10 ≥ 1 | P@10 = 2 | nDCG@10 |
+|---|---|---|---|---|---|
+| S0 | 0.873 | 1.015 | 0.545 | 0.335 | 0.758 |
+| S3 | 0.994 | 1.144 | 0.620 | 0.391 | 0.849 |
+| S4 | 1.060 | 1.221 | 0.667 | 0.437 | 0.900 |
+
+S3 − S0: mean score@10 +0.121 [0.094, 0.150] (119 / 1 / 30), nDCG@10 +0.091 [0.074, 0.108] (131 / 0 /
+19); S4 − S3: mean score@10 +0.066 [0.046, 0.087] (103 / 1 / 46), nDCG@10 +0.051 [0.036, 0.067] (106 / 0
+/ 44); all p = 0.0001.
+
+Comparison with fashion (set C known-item, §5.5): S3 − S0 MRR +6.0 (grocery +7.2); R20 − S3 MRR +10.5
+(grocery +10.1); judge S3 − S0 mean score +0.159 (grocery +0.121). Caveat: test and background queries
+come from the same generator (different prompts, examples and seed), not from people.
 
 ## 11. Repository reproduction checks (`checks/`, `docs/DEVLOG.md`)
 
@@ -843,7 +915,7 @@ comparisons). End-to-end CLI (step 11): set C S3 R@1 40.5, R@10 83.5, nDCG@5 54.
 | RQ1 unified space vs parallel channels | §1.2–§1.6, §5.3 |
 | RQ2 channels, calibration, fusion | §4.1–§4.6, §5.1, §5.5 (S0 → S1 → S3), §6.2, §6.4, §6.5 |
 | RQ3 reranker (K = 20) | §5.2, §5.5 (R20 rows), §6.2 / §6.4 (K = 20 to add) |
-| RQ4 automatic configuration and scale | §7, §10, §11 |
+| RQ4 automatic configuration and scale | §10 (second catalog), §7 (scale), §11 |
 | RQ5 generation | §8 |
 | Lexical baseline | §5.6 |
 | Discarded paths | §3 filters; §4.2 per-query calibration and RRF; §4.4 mean fusion |
